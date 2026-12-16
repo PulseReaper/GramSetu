@@ -1,6 +1,7 @@
 export type Role =
   | 'super_admin'
   | 'district_officer'
+  | 'block_officer'
   | 'panchayat_officer'
   | 'doctor'
   | 'asha'

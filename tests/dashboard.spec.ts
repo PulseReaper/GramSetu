@@ -1,54 +1,49 @@
 import { test, expect } from '@playwright/test'
 import { resetApp, loginAsRole } from './helpers'
 
-test.describe('Dashboard drill-down', () => {
-  test.beforeEach(async ({ page }) => {
+test.describe('Live dashboard drill-down', () => {
+  test('state -> Khordha -> Jatni -> Chhanghara GP -> Chhanaghar village', async ({ page }) => {
     await resetApp(page)
     await loginAsRole(page, 'Super Admin')
+    await expect(page.getByText(/ODISHA STATE|Super Admin/i).first()).toBeVisible()
+    await expect(page.locator('.location-list button').first()).toBeVisible()
+    await page.locator('.location-list button:has-text("Khordha")').click()
+    await expect(page.locator('.location-list button:has-text("Jatni")')).toBeVisible()
+    await page.locator('.location-list button:has-text("Jatni")').click()
+    await expect(page.locator('.location-list button:has-text("Chhanghara")')).toBeVisible()
+    await page.locator('.location-list button:has-text("Chhanghara")').click()
+    await expect(page.locator('.location-list button:has-text("Chhanaghar")')).toBeVisible()
+    await page.locator('.location-list button:has-text("Chhanaghar")').click()
+    await expect(page.locator('.empty-state')).toContainText('No child locations')
+    await page.getByRole('button', { name: /Household register/i }).click()
+    await expect(page.locator('table.data-table tbody tr').first()).toBeVisible()
   })
 
-  test('state -> Khordha -> Jatni -> GP -> Chhanaghar -> household', async ({ page }) => {
-    // Ensure we're on dashboard
-    await expect(page.getByText(/Good morning/i)).toBeVisible()
+  test('district officer starts inside Khordha and ASHA starts at assigned villages', async ({ page }) => {
+    await resetApp(page)
+    await loginAsRole(page, 'District Officer')
+    await expect(page.locator('.district-title')).toContainText('Khordha')
+    await expect(page.locator('.map-panel')).toHaveCount(0)
+    await page.locator('.location-list button:has-text("Jatni")').click()
+    await expect(page.locator('.location-list button:has-text("Chhanghara")')).toBeVisible()
 
-    // Click on Khordha district in the map or table
-    // The district table has a button with the district name
-    const khordhaButton = page.locator('button.district-link:has-text("Khordha")').first()
-    await khordhaButton.click()
+    await resetApp(page)
+    await loginAsRole(page, 'ASHA Worker')
+    await page.goto('/dashboard')
+    await expect(page.locator('.district-title')).toContainText('Assigned villages')
+    await expect(page.locator('.location-list button')).toHaveCount(1)
+    await expect(page.locator('.location-list button')).toContainText('Chhanaghar')
+  })
 
-    // Should show block selection
-    await expect(page.getByText(/Jatni/i).first()).toBeVisible()
-
-    // Drill into Jatni block
-    const jatniRow = page.locator('.location-list button:has-text("Jatni")').first()
-    await jatniRow.click()
-
-    // Should show GP selection
-    await expect(page.getByText(/Gram Panchayat/i).first()).toBeVisible()
-
-    // Drill into GP
-    const gpRow = page.locator('.location-list button').first()
-    await gpRow.click()
-
-    // Should show village selection
-    await expect(page.getByText(/Chhanaghar/i).first()).toBeVisible()
-
-    // Drill into Chhanaghar village
-    const villageRow = page.locator('.location-list button:has-text("Chhanaghar")').first()
-    await villageRow.click()
-
-    // Should show household register table
-    await expect(page.locator('table.data-table').first()).toBeVisible()
-    await expect(page.getByText(/Household/i).first()).toBeVisible()
-
-    // Open first household
-    const firstHousehold = page.locator('table.data-table tbody tr td a').first()
-    await expect(firstHousehold).toBeVisible()
-    const householdName = await firstHousehold.textContent() || ''
-    await firstHousehold.click()
-
-    // Should be on household detail page
-    await expect(page).toHaveURL(/\/households\/HH-/)
-    await expect(page.getByText(householdName.trim()).first()).toBeVisible()
+  test('zero-activity districts remain honest and 404/no-access are explicit', async ({ page }) => {
+    await resetApp(page)
+    await loginAsRole(page, 'Super Admin')
+    await expect(page.getByText(/Districts with no seeded activity have a real zero value/i)).toBeVisible()
+    await page.goto('/dashboard?level=district&code=354')
+    await expect(page.locator('.district-title')).toContainText('Odisha')
+    await resetApp(page)
+    await loginAsRole(page, 'Citizen')
+    await page.goto('/dashboard')
+    await expect(page.getByText(/403 · NO ACCESS/i)).toBeVisible()
   })
 })

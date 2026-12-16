@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router'
-import { Bot, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, Phone, Search, Send, X } from 'lucide-react'
+import { Bot, ChevronLeft, ChevronRight, CircleHelp, Phone, Search, Send, X } from 'lucide-react'
 import { useApp } from '../store/AppContext'
 import { roleLabels } from '../data/accounts'
-import { Button, cx, Field } from './ui'
+import { Button, cx } from './ui'
 
-type HelpTab = 'steps' | 'assistant' | 'tour' | 'faq' | 'report'
+type HelpTab = 'steps' | 'assistant' | 'tour' | 'faq'
 
 const faqs = [
-  { roles: ['all'], q: 'What happens when I have no network?', a: 'Your entry is written to the on-device outbox with a UUID. It stays visible locally and is marked for sync. Do not clear browser storage before the queue is delivered.' },
+  { roles: ['all'], q: 'What happens when I have no network?', a: 'Household and dashboard reads and writes need a connection. Wait until you are online before submitting; no server write is assumed while offline.' },
   { roles: ['all'], q: 'Is the risk score a medical diagnosis?', a: 'No. Every score is screening support only. The reasons are shown so an ASHA worker or doctor can review them and make the clinical decision.' },
   { roles: ['asha', 'super_admin', 'district_officer'], q: 'How does a water alert reach a household?', a: 'Each household is linked to one or more source IDs. A failed test publishes WaterTestFailed once per linked household; the subscriber creates in-app and mock SMS alerts.' },
   { roles: ['doctor', 'asha', 'super_admin'], q: 'Does telemedicine need a live video call?', a: 'No. Vitals, attachment names, voice notes and the complaint travel as a store-and-forward packet. The doctor can reply later.' },
@@ -19,24 +19,20 @@ function answerFor(query: string): { text: string; confident: boolean } {
   const value = query.toLowerCase()
   if (value.includes('water') || value.includes('ପାଣି')) return { text: 'Open Drinking water → Record test. Enter the kit readings and save. If any screening limit fails, every household linked to that source receives an alert and a timeline entry automatically.', confident: true }
   if (value.includes('pregnan') || value.includes('anc') || value.includes('ଗର୍ଭ')) return { text: 'Open Maternal & child health → Register pregnancy. The LMP determines the estimated due date. Risk reasons are shown, and the family contact receives the same demo reminder as the mother.', confident: true }
-  if (value.includes('offline') || value.includes('sync') || value.includes('network')) return { text: 'Use the Online button in the header to rehearse offline mode. New work remains in the local outbox. Reconnect and choose Sync now; idempotency keys stop duplicate processing.', confident: true }
+  if (value.includes('offline') || value.includes('sync') || value.includes('network')) return { text: 'Reconnect before reading or submitting server records. The app never assumes an offline request succeeded. The persistent offline write queue is introduced with the offline synchronization module.', confident: true }
   if (value.includes('sos') || value.includes('emergency') || value.includes('safety')) return { text: 'For immediate danger call 112. In Women safety, Silent SOS records a demo alert for the trusted circle and SHG leader. Quick exit replaces the app with a neutral screen.', confident: true }
-  if (value.includes('doctor') || value.includes('telemedicine')) return { text: 'Create a case packet in Telemedicine with vitals and attachments. A doctor signs in with doctor@gramsetu.demo and replies from the same case queue; no live video is required.', confident: true }
+  if (value.includes('doctor') || value.includes('telemedicine')) return { text: 'Create a case packet in Telemedicine with vitals and attachments. A doctor signs in with doctor@gramsetu.example and replies from the same case queue; no live video is required.', confident: true }
   return { text: 'I am not confident enough to answer that from the offline help pack. I can create a human support handoff with this page and your question attached.', confident: false }
 }
 
 export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { activeRole, addSupportTicket, language, data } = useApp()
+  const { activeRole, language } = useApp()
   const location = useLocation()
   const [tab, setTab] = useState<HelpTab>('steps')
   const [query, setQuery] = useState('')
   const [messages, setMessages] = useState<Array<{ from: 'user' | 'assistant'; text: string }>>([])
   const [faqQuery, setFaqQuery] = useState('')
   const [tourStep, setTourStep] = useState(0)
-  const [category, setCategory] = useState('Using this screen')
-  const [description, setDescription] = useState('')
-  const [error, setError] = useState('')
-  const [submitted, setSubmitted] = useState(false)
   const drawerRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
 
@@ -100,18 +96,6 @@ export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => vo
     setQuery('')
   }
 
-  const submitTicket = (event: FormEvent) => {
-    event.preventDefault()
-    if (description.trim().length < 12) {
-      setError('Please add at least 12 characters so the support team can reproduce the issue.')
-      return
-    }
-    addSupportTicket({ category, description: `${description.trim()} · ${navigator.userAgent}`, page: location.pathname })
-    setSubmitted(true)
-    setError('')
-    setDescription('')
-  }
-
   const filteredFaqs = faqs.filter((item) =>
     (item.roles.includes('all') || item.roles.includes(activeRole)) &&
     `${item.q} ${item.a}`.toLowerCase().includes(faqQuery.toLowerCase()),
@@ -125,7 +109,7 @@ export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => vo
           <button className="icon-button" onClick={onClose} aria-label="Close help"><X size={20} /></button>
         </div>
         <div className="help-tabs" role="tablist" aria-label="Help sections">
-          {([['steps', 'Steps'], ['assistant', 'Assistant'], ['tour', 'Tour'], ['faq', 'FAQ'], ['report', 'Report']] as Array<[HelpTab, string]>).map(([value, label]) => (
+          {([['steps', 'Steps'], ['assistant', 'Assistant'], ['tour', 'Tour'], ['faq', 'FAQ']] as Array<[HelpTab, string]>).map(([value, label]) => (
             <button key={value} role="tab" aria-selected={tab === value} className={cx(tab === value && 'active')} onClick={() => setTab(value)}>{label}</button>
           ))}
         </div>
@@ -134,7 +118,7 @@ export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => vo
             <div>
               <div className="context-card"><CircleHelp size={22} /><div><h3>On this screen</h3><p>Offline help pack · available in {language.toUpperCase()}</p></div></div>
               <ol className="step-list">{contextual.map((step, index) => <li key={step}><span>{index + 1}</span><p>{step}</p></li>)}</ol>
-              <div className="help-illustration" aria-label="Illustration of linked household records"><span>Water test</span><i>→</i><span>Domain event</span><i>→</i><span>12 households</span></div>
+              <div className="help-illustration" aria-label="Illustration of linked household records"><span>Water test</span><i>→</i><span>Domain event</span><i>→</i><span>Source-linked households</span></div>
               <h3 className="help-subtitle">One tap emergency numbers</h3>
               <div className="emergency-grid"><a href="tel:112"><Phone size={16} />112 · Emergency</a><a href="tel:108"><Phone size={16} />108 · Ambulance</a><a href="tel:181"><Phone size={16} />181 · Women</a><a href="tel:1098"><Phone size={16} />1098 · Child</a></div>
             </div>
@@ -146,7 +130,7 @@ export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => vo
                 {!messages.length ? <div className="chat-empty"><Bot size={28} /><h3>Ask about your work</h3><p>Try “How does a water alert reach a household?”</p></div> : null}
                 {messages.map((message, index) => <div key={`${message.from}-${index}`} className={cx('chat-message', message.from)}>{message.text}</div>)}
               </div>
-              {messages.length && messages.at(-1)?.text.includes('not confident') ? <Button variant="secondary" size="sm" onClick={() => { addSupportTicket({ category: 'Assistant handoff', description: 'Low-confidence help assistant question. Human follow-up requested.', page: location.pathname }); setTab('report') }}>Create human handoff</Button> : null}
+              {messages.length && messages.at(-1)?.text.includes('not confident') ? <Button variant="secondary" size="sm" onClick={() => setTab('faq')}>Browse the FAQ instead</Button> : null}
               <form className="chat-input" onSubmit={sendMessage}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Type your question…" aria-label="Help assistant question" /><Button type="submit" aria-label="Send question"><Send size={17} /></Button></form>
             </div>
           ) : null}
@@ -171,19 +155,8 @@ export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => vo
               {!filteredFaqs.length ? <p className="muted">No matching FAQ. Use Report to ask the support desk.</p> : null}
             </div>
           ) : null}
-          {tab === 'report' ? (
-            submitted ? <div className="success-state"><CircleHelp size={28} /><h3>Ticket queued for the support desk</h3><p>It includes the page and device details. Open Support to track the demo queue.</p><Button variant="secondary" onClick={() => setSubmitted(false)}>Report another problem</Button></div> : (
-              <form onSubmit={submitTicket} className="stack-form">
-                <Field label="Category"><select value={category} onChange={(event) => setCategory(event.target.value)}><option>Using this screen</option><option>Offline sync</option><option>Incorrect record</option><option>Translation problem</option><option>Accessibility</option><option>Other</option></select></Field>
-                <Field label="What happened?" error={error}><textarea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Steps, expected result, and what you saw" /></Field>
-                <Field label="Optional screenshot" hint="File name only — the image is NOT stored or uploaded in this demo."><input type="file" accept="image/*" /></Field>
-                <div className="metadata-note">Page: {location.pathname}<br />Browser and language metadata will be attached.</div>
-                <Button type="submit">Queue support ticket</Button>
-              </form>
-            )
-          ) : null}
         </div>
-        <div className="drawer-footer"><a href="tel:+916800000000"><Phone size={15} />Call helpline</a><a href="https://wa.me/916800000000" target="_blank" rel="noreferrer">WhatsApp<ExternalLink size={14} /></a><span>{data.tickets.length} tickets</span></div>
+        <div className="drawer-footer"><span>Built-in help docs · no personal health data sent to external AI</span></div>
       </aside>
     </div>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { EyeOff, HandCoins, Phone, ShieldAlert, Siren, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,14 +13,10 @@ export function SafetyModule() {
   const [sosOpen, setSosOpen] = useState(false)
   const [incident, setIncident] = useState('')
   const [incidentSent, setIncidentSent] = useState(false)
-  const [ledger, setLedger] = useState<LedgerEntry[]>(() => {
-    try { return JSON.parse(localStorage.getItem('gramsetu-shg-ledger') ?? '[]') as LedgerEntry[] } catch { return [] }
-  })
+  const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [amount, setAmount] = useState('500')
   const [kind, setKind] = useState<LedgerEntry['kind']>('Savings')
   const [member, setMember] = useState('Maa Tarini SHG · Group account')
-
-  useEffect(() => { localStorage.setItem('gramsetu-shg-ledger', JSON.stringify(ledger)) }, [ledger])
 
   const triggerSos = () => {
     publishEvent({ type: 'SOSTriggered', module: 'safety', title: 'Silent SOS · trusted circle notified', detail: 'Mock alerts queued for two trusted contacts and the SHG leader. Precise location is intentionally excluded from this demo event log.', severity: 'urgent', linkedRecordIds: ['trusted-circle-demo'] })
@@ -54,7 +50,7 @@ export function SafetyModule() {
       <Panel flush><PanelHeader title="Anonymous incident report" description="No identity, household or precise location is attached" />{incidentSent ? <div className="success-state"><ShieldAlert size={26} /><h3>Confidential report queued</h3><p>The demo event contains no identifying fields. In a rollout, access would be restricted to authorised responders.</p><Button variant="secondary" onClick={() => setIncidentSent(false)}>Submit another</Button></div> : <form className="padded-form" onSubmit={submitIncident}><Field label="What would you like to report?" hint="Do not include names or identifying details"><textarea rows={5} value={incident} onChange={(event) => setIncident(event.target.value)} placeholder="Describe the incident, general area and immediate support needed" required minLength={12} /></Field><Button type="submit" disabled={incident.trim().length < 12}>Queue anonymous report</Button></form>}</Panel>
     </div>
     <div className="module-two-column wide-left">
-      <Panel flush><PanelHeader title="Maa Tarini SHG ledger" description="Device-local demo ledger · opening balance ₹24,500" action={<span className="ledger-balance">Balance ₹{balance.toLocaleString('en-IN')}</span>} /><div className="ledger-list">{ledger.map((entry) => <article key={entry.id}><div><strong>{entry.member}</strong><span>{entry.kind} · {new Date(entry.date).toLocaleDateString('en-IN')}</span></div><b className={entry.kind === 'Loan issued' ? 'text-urgent' : 'text-ok'}>{entry.kind === 'Loan issued' ? '−' : '+'}₹{entry.amount.toLocaleString('en-IN')}</b></article>)}{!ledger.length ? <div className="inline-empty">No new entries. Add savings or a loan transaction below.</div> : null}</div></Panel>
+      <Panel flush><PanelHeader title="Maa Tarini SHG ledger" description="In-memory demo ledger · resets on reload · opening balance ₹24,500" action={<span className="ledger-balance">Balance ₹{balance.toLocaleString('en-IN')}</span>} /><div className="ledger-list">{ledger.map((entry) => <article key={entry.id}><div><strong>{entry.member}</strong><span>{entry.kind} · {new Date(entry.date).toLocaleDateString('en-IN')}</span></div><b className={entry.kind === 'Loan issued' ? 'text-urgent' : 'text-ok'}>{entry.kind === 'Loan issued' ? '−' : '+'}₹{entry.amount.toLocaleString('en-IN')}</b></article>)}{!ledger.length ? <div className="inline-empty">No new entries. Add savings or a loan transaction below.</div> : null}</div></Panel>
       <Panel flush><PanelHeader title="Add ledger entry" description="Validated against double submission by immediate state update" /><form className="padded-form" onSubmit={addLedger}><Field label="Member / account"><input value={member} onChange={(event) => setMember(event.target.value)} required /></Field><Field label="Transaction"><select value={kind} onChange={(event) => setKind(event.target.value as LedgerEntry['kind'])}><option>Savings</option><option>Loan repaid</option><option>Loan issued</option></select></Field><Field label="Amount (₹)"><input type="number" min="1" max="1000000" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field><Button type="submit"><HandCoins size={16} />Add entry</Button></form></Panel>
     </div>
     <div className="safety-events"><span className="eyebrow">RECENT SAFETY EVENTS</span>{data.events.filter((item) => item.module === 'safety').slice(0, 3).map((event) => <div key={event.id}><RiskBadge value={event.severity} /><span>{event.title}</span><time>{new Date(event.occurredAt).toLocaleTimeString('en-IN')}</time></div>)}</div>

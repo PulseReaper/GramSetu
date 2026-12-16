@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BookOpenCheck, Check, Download, GraduationCap, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,16 +16,9 @@ const packs = [
 export function EducationModule() {
   const { data } = useApp()
   const students = useMemo(() => data.households.flatMap((household) => household.members.filter((member) => member.age >= 5 && member.age <= 16).map((member) => ({ ...member, village: household.location.village }))).slice(0, 24), [data.households])
-  const [attendance, setAttendance] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem('gramsetu-attendance') ?? '{}') as Record<string, boolean> } catch { return {} }
-  })
-  const [learning, setLearning] = useState<Record<string, LearningLevel>>(() => {
-    try { return JSON.parse(localStorage.getItem('gramsetu-learning') ?? '{}') as Record<string, LearningLevel> } catch { return {} }
-  })
+  const [attendance, setAttendance] = useState<Record<string, boolean>>({})
+  const [learning, setLearning] = useState<Record<string, LearningLevel>>({})
   const [className, setClassName] = useState('Class 4 · Chhanaghar UP School')
-
-  useEffect(() => { localStorage.setItem('gramsetu-attendance', JSON.stringify(attendance)) }, [attendance])
-  useEffect(() => { localStorage.setItem('gramsetu-learning', JSON.stringify(learning)) }, [learning])
 
   const chartData = levels.map((level) => ({ level, count: students.filter((student) => (learning[student.id] ?? 'Paragraph') === level).length }))
   const present = students.filter((student) => attendance[student.id] ?? true).length
@@ -42,10 +35,10 @@ export function EducationModule() {
   }
 
   return <div className="page">
-    <PageHeader eyebrow="MODULE 07 · EDUCATION" title="Shared-device classroom" description="Offline lesson packs, one-tap attendance and ASER-style learning levels. Changes persist on this device for the next teacher session." actions={<label className="class-picker"><GraduationCap size={17} /><select value={className} onChange={(event) => setClassName(event.target.value)}><option>Class 4 · Chhanaghar UP School</option><option>Class 5 · Balipatna UP School</option><option>Class 3 · Begunia UP School</option></select></label>} />
+    <PageHeader eyebrow="MODULE 07 · EDUCATION" title="Shared-device classroom" description="Offline lesson packs, one-tap attendance and ASER-style learning levels. Changes remain in this tab and are not server-saved." actions={<label className="class-picker"><GraduationCap size={17} /><select value={className} onChange={(event) => setClassName(event.target.value)}><option>Class 4 · Chhanaghar UP School</option><option>Class 5 · Balipatna UP School</option><option>Class 3 · Begunia UP School</option></select></label>} />
     <div className="summary-cards three"><div><span>Marked present</span><strong>{present}/{students.length}</strong><small>Today · shared device</small></div><div><span>Story level</span><strong>{chartData.find((item) => item.level === 'Story')?.count}</strong><small>ASER-style reading check</small></div><div><span>Offline packs</span><strong>{packs.length}</strong><small>Available without network</small></div></div>
     <div className="education-layout">
-      <Panel flush><PanelHeader title={className} description="Tap attendance and select a reading level; saved automatically" action={<span className="demo-tag">LOCAL CLASSROOM</span>} /><div className="student-list">{students.map((student, index) => {
+      <Panel flush><PanelHeader title={className} description="Tap attendance and select a reading level in this in-memory preview" action={<span className="demo-tag">LOCAL CLASSROOM</span>} /><div className="student-list">{students.map((student, index) => {
         const isPresent = attendance[student.id] ?? true
         const level = learning[student.id] ?? 'Paragraph'
         return <article key={student.id}><button className={isPresent ? 'attendance-toggle present' : 'attendance-toggle'} onClick={() => setAttendance((current) => ({ ...current, [student.id]: !isPresent }))} aria-label={`${isPresent ? 'Mark absent' : 'Mark present'}: ${student.name}`}>{isPresent ? <Check size={17} /> : <Users size={17} />}<span>{isPresent ? 'Present' : 'Absent'}</span></button><div className="student-name"><strong>{student.name}</strong><span>{student.village} · {student.age} years · Roll {String(index + 1).padStart(2, '0')}</span></div><label><span className="sr-only">Reading level for {student.name}</span><select value={level} onChange={(event) => setLearning((current) => ({ ...current, [student.id]: event.target.value as LearningLevel }))}>{levels.map((item) => <option key={item}>{item}</option>)}</select></label><RiskBadge value={level} /></article>

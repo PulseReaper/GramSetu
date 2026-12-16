@@ -1,74 +1,63 @@
 import { test, expect } from '@playwright/test'
-import { resetApp, loginAsRole } from './helpers'
+import { resetApp, loginAsRole, LANGUAGE_KEY } from './helpers'
 
-test.describe('Household workflows', () => {
+test.describe('Server-backed household workflows', () => {
   test.beforeEach(async ({ page }) => {
     await resetApp(page)
-    await loginAsRole(page, 'ASHA / Field Worker')
+    await loginAsRole(page, 'ASHA Worker')
   })
 
-  test('pregnancy registration creates shared timeline and vulnerability', async ({ page }) => {
-    // Navigate to a household with a female member
+  test('list, scoped summary, and linked detail come from the API', async ({ page }) => {
     await page.goto('/households')
-    await page.waitForSelector('table.data-table tbody tr')
-    const firstHouseholdLink = page.locator('table.data-table tbody tr td a').first()
-    await firstHouseholdLink.click()
-    await expect(page).toHaveURL(/\/households\/HH-/)
-
-    // Open pregnancy registration modal
-    await page.getByRole('button', { name: /Register pregnancy/i }).click()
-    await expect(page.getByRole('dialog', { name: /Register pregnancy/i })).toBeVisible()
-
-    // Fill form
-    await page.getByLabel(/Last menstrual period/i).fill('2026-07-01')
-    await page.getByLabel(/Systolic BP/i).fill('118')
-    await page.getByLabel(/Diastolic BP/i).fill('76')
-    await page.getByLabel(/Haemoglobin/i).fill('11.4')
-    await page.getByLabel(/Family reminder mobile/i).fill('9876543210')
-
-    // Save
-    await page.getByRole('button', { name: /Save & create linked events/i }).click()
-
-    // Modal should close
-    await expect(page.getByRole('dialog', { name: /Register pregnancy/i })).not.toBeVisible()
-
-    // Timeline should show pregnancy event
-    await expect(page.getByText(/Pregnancy registered/i).first()).toBeVisible()
-
-    // Vulnerability should appear on member
-    await expect(page.getByText(/Pregnancy/i).first()).toBeVisible()
+    await expect(page.locator('.household-summary-row > div').first()).not.toContainText('—')
+    await expect(page.locator('table.data-table tbody tr').first()).toBeVisible()
+    await expect(page.locator('table.data-table tbody tr')).toHaveCount(10)
+    await page.locator('table.data-table tbody tr td a').first().click()
+    await expect(page).toHaveURL(/\/households\/[0-9a-f-]+/)
+    await expect(page.getByText(/Family & vulnerability register/i)).toBeVisible()
+    await expect(page.getByText(/Household details/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Register pregnancy/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Nutrition screening/i })).toHaveCount(0)
   })
 
-  test('nutrition SAM screening creates ASHA follow-up and timeline', async ({ page }) => {
-    // Navigate to a household with children
+  test('registration saves a real LGD household, member, water link, and outbox event', async ({ page }) => {
+    const headName = `Browser Test ${Date.now()}`
     await page.goto('/households')
-    await page.waitForSelector('table.data-table tbody tr')
+    await page.getByRole('button', { name: /Register household/i }).click()
+    await page.getByLabel('Head of household').fill(headName)
+    await page.getByLabel('Mobile number').fill('9876543210')
+    await page.getByLabel('Date of birth').fill('1990-05-12')
+    await page.locator('label.field').filter({ hasText: 'Sex' }).locator('select').selectOption('female')
+    await page.locator('label.field').filter({ hasText: 'District' }).locator('select').selectOption('362')
+    await page.locator('label.field').filter({ hasText: 'Block' }).locator('select').selectOption('3463')
+    await page.locator('label.field').filter({ hasText: 'Gram Panchayat' }).locator('select').selectOption('119652')
+    await page.locator('label.field').filter({ hasText: 'Village' }).locator('select').selectOption('408863')
+    await page.locator('label.field').filter({ hasText: 'Drinking-water source' }).locator('select').selectOption({ index: 1 })
+    await page.getByLabel('Skills').fill('Agriculture, Tailoring')
+    await page.getByRole('checkbox').check()
+    await page.getByRole('button', { name: /Create shared record/i }).click()
 
-    // Filter to find households with children by checking for SAM/MAM flags or just open first
-    const firstHouseholdLink = page.locator('table.data-table tbody tr td a').first()
-    await firstHouseholdLink.click()
-    await expect(page).toHaveURL(/\/households\/HH-/)
+    await expect(page).toHaveURL(/\/households\/[0-9a-f-]+/)
+    await expect(page.getByRole('heading', { name: headName })).toBeVisible()
+    await expect(page.locator('.eyebrow').first()).toContainText('HH-408863-')
+    await expect(page.locator('.eyebrow').first()).not.toContainText('DEMO')
+    await expect(page.getByText(/1 events awaiting processing/i)).toBeVisible()
+    await expect(page.getByText(/Registration is queued for timeline processing/i)).toBeVisible()
+    const keys = await page.evaluate(() => Object.keys(localStorage))
+    expect(keys).toEqual([LANGUAGE_KEY])
+  })
 
-    // Open nutrition screening modal
-    await page.getByRole('button', { name: /Nutrition screening/i }).click()
-    await expect(page.getByRole('dialog', { name: /Record nutrition screening/i })).toBeVisible()
-
-    // Set values that will classify as SAM (MUAC < 11.5)
-    await page.getByLabel(/Weight/i).fill('8.5')
-    await page.getByLabel(/Height/i).fill('85')
-    await page.getByLabel(/MUAC/i).fill('10.8')
-
-    // Should show SAM preview
-    await expect(page.getByText(/SAM/i).first()).toBeVisible()
-
-    // Save
-    await page.getByRole('button', { name: /Save screening/i }).click()
-
-    // Modal should close
-    await expect(page.getByRole('dialog', { name: /Record nutrition screening/i })).not.toBeVisible()
-
-    // Timeline should show SAM event
-    await expect(page.getByText(/SAM/i).first()).toBeVisible()
-    await expect(page.getByText(/ChildClassifiedSAM/i).first()).toBeVisible()
+  test('citizen cannot open a household outside their own link', async ({ page }) => {
+    await page.goto('/households')
+    const response = await page.request.get('/api/households?limit=50')
+    expect(response.ok()).toBeTruthy()
+    const payload = await response.json()
+    await resetApp(page)
+    await loginAsRole(page, 'Citizen')
+    const me = await (await page.request.get('/api/auth/me')).json()
+    const other = payload.items.find((item: { id: string }) => item.id !== me.user.householdId)
+    expect(other).toBeTruthy()
+    await page.goto(`/households/${other.id}`)
+    await expect(page.getByText(/No access to this household|403 · NO ACCESS/i)).toBeVisible()
   })
 })

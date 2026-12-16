@@ -14,6 +14,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     actionTimeout: 8000,
     navigationTimeout: 15000,
+    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium' },
     ...devices['Desktop Chrome'],
   },
   projects: [
@@ -23,8 +24,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 3000',
-    url: 'http://127.0.0.1:3000',
+    command: 'npm run build && npm start',
+    url: 'http://127.0.0.1:3000/api/auth/demo-accounts',
     reuseExistingServer: true,
     timeout: 120000,
   },

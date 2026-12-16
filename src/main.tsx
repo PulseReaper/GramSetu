@@ -1,3 +1,4 @@
+import "@/lib/logger";
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
@@ -12,6 +13,7 @@ import '@fontsource/noto-sans-oriya/oriya-700.css'
 import '@fontsource/noto-sans-ol-chiki/ol-chiki-400.css'
 import '@fontsource/noto-sans-ol-chiki/ol-chiki-600.css'
 import './index.css'
+import { TRPCProvider } from "@/providers/trpc"
 import App from './App.tsx'
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -25,7 +27,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <TRPCProvider>
+        <App />
+      </TRPCProvider>
     </BrowserRouter>
   </StrictMode>,
 )
