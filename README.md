@@ -79,22 +79,6 @@ For a manual offline check, use a production preview rather than the development
 |---|---|---|
 | ![State command dashboard](./docs/screenshots/dashboard-desktop.png) | ![Shared Household Record](./docs/screenshots/household-desktop.png) | ![Mobile water workflow](./docs/screenshots/water-mobile.png) |
 
-## Three-minute judge script
-
-**0:00–0:25 — State to household.** Open the dashboard. Change the map KPI, select Khordha, then drill through Jatni → Gram Panchayat → Chhanaghar → a household. Point out the 30-district rollup and the synthetic-data notice.
-
-**0:25–0:55 — One shared record.** Open a household. Show its members, vulnerabilities, linked water source, telemedicine cases and event timeline. This is the record reused by every module.
-
-**0:55–1:25 — Pregnancy → disaster vulnerability.** Register or show a pregnancy from the household. Highlight the automatic pregnancy/high-risk vulnerability, ANC information, family reminder contact and the timeline event. Open Disaster Preparedness to show the derived vulnerable-person register.
-
-**1:25–1:50 — SAM → ASHA follow-up.** Open Nutrition, screen a child with MUAC below 11.5 cm, and save. Show the transparent result, ASHA follow-up alert and household timeline. State clearly that this is screening support, not a WHO z-score diagnosis.
-
-**1:50–2:20 — One failed water test → exact households.** Open Water, choose a source and record a fluoride or E. coli failure. The preview lists failures before saving. Save once, then show only source-linked households receiving alerts and timeline entries. Retry the same packet to demonstrate idempotency. A passing test creates `WaterTestPassed`, not a failure.
-
-**2:20–2:45 — Offline field work.** Toggle Offline in the top bar, create a support ticket or event, and show the queued outbox state. Return online and sync. Explain that browser-local delivery is simulated and production medical conflicts require review rather than silent overwrite.
-
-**2:45–3:00 — Access and scale.** Switch language, open contextual Help, then show Integrations and Scale & Impact. Close with the distinction between the working browser prototype, mocked external adapters and the documented production rollout.
-
 ## Implemented prototype architecture
 
 ```text
