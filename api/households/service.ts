@@ -40,6 +40,7 @@ import { HttpError } from "../routes/http";
 import { decryptSensitive, encryptSensitive } from "../security/encryption";
 import { auditValues } from "../auth/audit";
 import { triggerOutboxAfterWrite } from "../jobs/trigger";
+import { isLatestNutritionMeasurement, latestNutritionMeasurements } from "../queries/latest-nutrition";
 
 type HouseholdRow = typeof households.$inferSelect;
 type MemberRow = typeof householdMembers.$inferSelect;
@@ -173,6 +174,7 @@ function listItem(
 async function summary(user: AuthUser): Promise<HouseholdSummary> {
   const db = getDb();
   const scope = listScope(user);
+  const latestNutrition = latestNutritionMeasurements(db);
   const [householdCount, memberCount, highRisk, sam] = await Promise.all([
     db.select({ value: count() }).from(households).where(scope),
     db.select({ value: count() }).from(householdMembers).innerJoin(households, eq(households.id, householdMembers.householdId)).where(scope),
@@ -180,6 +182,7 @@ async function summary(user: AuthUser): Promise<HouseholdSummary> {
       .where(and(scope, eq(pregnancies.status, "active"), eq(pregnancies.highRisk, true))),
     db.select({ value: countDistinct(nutritionScreenings.memberId) }).from(nutritionScreenings)
       .innerJoin(households, eq(households.id, nutritionScreenings.householdId))
+      .innerJoin(latestNutrition, isLatestNutritionMeasurement(latestNutrition))
       .where(and(scope, eq(nutritionScreenings.classification, "SAM"))),
   ]);
   return {
@@ -207,6 +210,7 @@ function decodeCursor(value: string): { updatedAt: Date; id: string } {
 
 export async function listHouseholds(user: AuthUser, input: HouseholdListInput): Promise<HouseholdListResponse> {
   const db = getDb();
+  const latestNutrition = latestNutritionMeasurements(db);
   const conditions: SQL[] = [listScope(user)];
   if (input.q) {
     const term = `%${input.q}%`;
@@ -220,6 +224,7 @@ export async function listHouseholds(user: AuthUser, input: HouseholdListInput):
   }
   if (input.risk === "SAM" || input.risk === "MAM") {
     conditions.push(inArray(households.id, db.select({ id: nutritionScreenings.householdId }).from(nutritionScreenings)
+      .innerJoin(latestNutrition, isLatestNutritionMeasurement(latestNutrition))
       .where(eq(nutritionScreenings.classification, input.risk))));
   }
   if (input.risk === "elderly") {

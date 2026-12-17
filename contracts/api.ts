@@ -190,5 +190,5 @@ export interface DashboardResponse {
   children: DashboardChild[];
   nextCursor: string | null;
   refreshedAt: string;
-  source: "live_database_query";
+  source: "live_database_query" | "mixed_rollup_and_live";
 }

@@ -2,6 +2,7 @@ import { and, asc, count, countDistinct, eq, gt, inArray, ne, type SQL } from "d
 import type { DashboardChild, DashboardMetrics, DashboardResponse } from "@contracts/api";
 import {
   complaints,
+  dashboardRollups,
   facilities,
   householdMembers,
   households,
@@ -17,6 +18,8 @@ import {
 import { canAccess, type AuthUser, type LocationScope } from "../../server/authz";
 import { getDb } from "../queries/connection";
 import { HttpError } from "../routes/http";
+import { DEFAULT_ROLLUP_WINDOW_DAYS } from "../jobs/rollup";
+import { isLatestNutritionMeasurement, latestNutritionMeasurements } from "../queries/latest-nutrition";
 
 export interface DashboardInput {
   level?: "state" | "district" | "block" | "gp" | "village";
@@ -154,6 +157,7 @@ async function metrics(scope: ResolvedScope): Promise<DashboardMetrics> {
   const level = scope.level === "assigned" ? "assigned" : scope.level as LocationLevel;
   const code = scope.code;
   const villages = scope.villageCodes;
+  const latestNutrition = latestNutritionMeasurements(db);
   const [householdCount, memberCount, highRisk, sam, unsafe, openComplaints] = await Promise.all([
     db.select({ value: count() }).from(households).where(condition(households, level, code, villages)),
     db.select({ value: count() }).from(householdMembers).where(condition(householdMembers, level, code, villages)),
@@ -162,10 +166,12 @@ async function metrics(scope: ResolvedScope): Promise<DashboardMetrics> {
       eq(pregnancies.status, "active"),
       eq(pregnancies.highRisk, true),
     )),
-    db.select({ value: countDistinct(nutritionScreenings.memberId) }).from(nutritionScreenings).where(and(
-      condition(nutritionScreenings, level, code, villages),
-      eq(nutritionScreenings.classification, "SAM"),
-    )),
+    db.select({ value: countDistinct(nutritionScreenings.memberId) }).from(nutritionScreenings)
+      .innerJoin(latestNutrition, isLatestNutritionMeasurement(latestNutrition))
+      .where(and(
+        condition(nutritionScreenings, level, code, villages),
+        eq(nutritionScreenings.classification, "SAM"),
+      )),
     db.select({ value: count() }).from(waterSources).where(and(
       condition(waterSources, level, code, villages),
       eq(waterSources.status, "unsafe"),
@@ -186,6 +192,33 @@ async function metrics(scope: ResolvedScope): Promise<DashboardMetrics> {
   };
 }
 
+async function rollupMetrics(
+  level: DashboardChild["level"],
+  codes: string[],
+): Promise<Map<string, DashboardMetrics>> {
+  if (!codes.length) return new Map();
+  const rows = await getDb().select({
+    locationCode: dashboardRollups.locationCode,
+    metricsJson: dashboardRollups.metricsJson,
+    refreshedAt: dashboardRollups.refreshedAt,
+  }).from(dashboardRollups).where(and(
+    eq(dashboardRollups.locationLevel, level),
+    eq(dashboardRollups.windowDays, DEFAULT_ROLLUP_WINDOW_DAYS),
+    inArray(dashboardRollups.locationCode, codes),
+  ));
+  const usable = rows.filter((row) => Object.keys(row.metricsJson).length > 0
+    && Date.now() - row.refreshedAt.getTime() <= 2 * 60 * 60_000);
+  return new Map(usable.map((row) => [row.locationCode, {
+    ...emptyMetrics(),
+    households: row.metricsJson.households ?? 0,
+    members: row.metricsJson.members ?? 0,
+    highRiskPregnancies: row.metricsJson.highRiskPregnancies ?? 0,
+    samChildren: row.metricsJson.samChildren ?? 0,
+    unsafeWaterSources: row.metricsJson.unsafeWaterSources ?? 0,
+    openComplaints: row.metricsJson.openComplaints ?? 0,
+  }]));
+}
+
 function childLevel(level: ResolvedScope["level"]): DashboardChild["level"] | null {
   if (level === "state") return "district";
   if (level === "district") return "block";
@@ -194,13 +227,16 @@ function childLevel(level: ResolvedScope["level"]): DashboardChild["level"] | nu
   return null;
 }
 
-async function children(scope: ResolvedScope, input: DashboardInput): Promise<{ items: DashboardChild[]; nextCursor: string | null }> {
+async function children(
+  scope: ResolvedScope,
+  input: DashboardInput,
+): Promise<{ items: DashboardChild[]; nextCursor: string | null; usedRollups: boolean }> {
   const db = getDb();
   const level = scope.level === "assigned" ? "village" : childLevel(scope.level);
-  if (!level) return { items: [], nextCursor: null };
+  if (!level) return { items: [], nextCursor: null, usedRollups: false };
   const conditions: SQL[] = [eq(locations.level, level), eq(locations.stateCode, "21")];
   if (scope.level === "assigned") {
-    if (!scope.villageCodes?.length) return { items: [], nextCursor: null };
+    if (!scope.villageCodes?.length) return { items: [], nextCursor: null, usedRollups: false };
     conditions.push(inArray(locations.code, scope.villageCodes));
   } else {
     conditions.push(eq(locations.parentCode, scope.code));
@@ -208,14 +244,20 @@ async function children(scope: ResolvedScope, input: DashboardInput): Promise<{ 
   if (input.cursor) conditions.push(gt(locations.code, input.cursor));
   const rows = await db.select().from(locations).where(and(...conditions)).orderBy(asc(locations.code)).limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
+  const precomputed = await rollupMetrics(level, page.map((row) => row.code));
   const items = await Promise.all(page.map(async (row): Promise<DashboardChild> => ({
     level,
     code: row.code,
     nameEn: row.nameEn,
     nameOr: row.nameOr,
-    metrics: await metrics({ level, code: row.code, name: row.nameEn, location: scopeOf(row) }),
+    metrics: precomputed.get(row.code)
+      ?? await metrics({ level, code: row.code, name: row.nameEn, location: scopeOf(row) }),
   })));
-  return { items, nextCursor: rows.length > input.limit ? page.at(-1)?.code ?? null : null };
+  return {
+    items,
+    nextCursor: rows.length > input.limit ? page.at(-1)?.code ?? null : null,
+    usedRollups: precomputed.size > 0,
+  };
 }
 
 export async function getDashboard(user: AuthUser, input: DashboardInput): Promise<DashboardResponse & { nextCursor: string | null }> {
@@ -227,6 +269,6 @@ export async function getDashboard(user: AuthUser, input: DashboardInput): Promi
     children: childRows.items,
     nextCursor: childRows.nextCursor,
     refreshedAt: new Date().toISOString(),
-    source: "live_database_query",
+    source: childRows.usedRollups ? "mixed_rollup_and_live" : "live_database_query",
   };
 }
