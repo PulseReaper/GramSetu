@@ -73,6 +73,18 @@ async function requestEmailOtp(email: string, purpose: "login" | "sign_up"): Pro
   });
 }
 
+async function verifyEmailSignUp(email: string): Promise<Response> {
+  const requested = await requestEmailOtp(email, "sign_up");
+  expect(requested.status).toBe(201);
+  const challenge = await body(requested);
+  const verified = await api("/api/auth/otp/verify", {
+    method: "POST",
+    body: { challengeId: challenge.challengeId, code: sentCodes.get(email) },
+  });
+  expect(verified.status).toBe(200);
+  return verified;
+}
+
 beforeEach(() => {
   sentCodes.clear();
   vi.spyOn(defaultOtpProviders.email, "sendOtp").mockImplementation(async (email, code) => {
@@ -148,6 +160,13 @@ describe.sequential("Step 2 API integration", () => {
       body: { ...signUpPayload("no-consent@example.org"), consentAccepted: false },
     });
     expect(noConsent.status).toBe(400);
+    const injectedHouseholdEmail = `household-injection-${randomUUID()}@example.org`;
+    const injectedHousehold = await api("/api/auth/sign-up", {
+      method: "POST",
+      body: { ...signUpPayload(injectedHouseholdEmail), householdId: randomUUID() },
+    });
+    expect(injectedHousehold.status).toBe(400);
+    expect(await getDb().select().from(users).where(eq(users.email, injectedHouseholdEmail)).limit(1)).toHaveLength(0);
     expect((await login("district@gramsetu.example", "incorrect-password")).response.status).toBe(401);
   });
 
@@ -275,6 +294,14 @@ describe.sequential("Step 2 API integration", () => {
       method: "POST",
       body: signUpPayload(doctorEmail, "doctor"),
     }));
+    const unverifiedApproval = await api(`/api/staff-requests/${doctorRequest.staffRequestId}/review`, {
+      method: "POST",
+      cookie: district.cookie!,
+      body: { decision: "approved", facilityId: demoDoctor.facilityId },
+    });
+    expect(unverifiedApproval.status).toBe(409);
+    expect((await body(unverifiedApproval)).error).toBe("CONTACT_VERIFICATION_REQUIRED");
+    await verifyEmailSignUp(doctorEmail);
     expect((await api(`/api/staff-requests/${doctorRequest.staffRequestId}/review`, {
       method: "POST",
       cookie: district.cookie!,
@@ -292,6 +319,7 @@ describe.sequential("Step 2 API integration", () => {
       method: "POST",
       body: signUpPayload(teacherEmail, "teacher"),
     }));
+    await verifyEmailSignUp(teacherEmail);
     expect((await api(`/api/staff-requests/${teacherRequest.staffRequestId}/review`, {
       method: "POST",
       cookie: district.cookie!,

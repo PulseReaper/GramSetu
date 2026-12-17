@@ -39,7 +39,6 @@ const signUpSchema = z.object({
   blockCode: code.optional(),
   gpCode: code.optional(),
   villageCode: code.optional(),
-  householdId: id.optional(),
   facilityId: id.optional(),
   schoolId: id.optional(),
   reason: z.string().trim().max(2000).optional(),

@@ -112,6 +112,7 @@ export async function reviewStaffRequest(reviewer: AuthUser, input: {
     let assignmentRows: Array<typeof userVillageAssignments.$inferInsert> = [];
 
     if (status === "active") {
+      if (!row.user.contactVerifiedAt) throw new HttpError(409, "CONTACT_VERIFICATION_REQUIRED");
       const role = row.request.requestedRole as UserRole;
       if (role !== row.user.role || role === "super_admin" || role === "citizen") throw new HttpError(409, "INVALID_STAFF_ROLE");
       if (role === "asha") {

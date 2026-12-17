@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DemoSmsProvider, Msg91SmsProvider, ResendEmailProvider } from "./providers";
+import { demoModeEnabled } from "./config";
 
 const keys = ["RESEND_API_KEY", "EMAIL_FROM", "MSG91_AUTH_KEY", "MSG91_TEMPLATE_ID", "DEMO_MODE"] as const;
 const original = new Map<string, string | undefined>();
@@ -22,6 +23,14 @@ afterEach(() => {
 });
 
 describe("delivery providers", () => {
+  it("keeps demo credentials disabled unless explicitly enabled", () => {
+    expect(demoModeEnabled()).toBe(false);
+    process.env.DEMO_MODE = "false";
+    expect(demoModeEnabled()).toBe(false);
+    process.env.DEMO_MODE = "true";
+    expect(demoModeEnabled()).toBe(true);
+  });
+
   it("sends bilingual email through Resend only when configured", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     process.env.EMAIL_FROM = "GramSetu <login@example.org>";

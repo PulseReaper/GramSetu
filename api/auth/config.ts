@@ -1,5 +1,5 @@
 export function demoModeEnabled(): boolean {
-  return process.env.DEMO_MODE !== "false";
+  return process.env.DEMO_MODE === "true";
 }
 
 export function resendConfig(): { apiKey: string; from: string } | null {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { auditLogs, households, locations, staffRequests, users } from "@db/schema";
+import { auditLogs, locations, staffRequests, users } from "@db/schema";
 import type { AuthUser, LocationScope, UserRole } from "../../server/authz";
 import { getDb } from "../queries/connection";
 import { HttpError } from "../routes/http";
@@ -23,7 +23,6 @@ export interface SignUpInput {
   blockCode?: string;
   gpCode?: string;
   villageCode?: string;
-  householdId?: string;
   facilityId?: string;
   schoolId?: string;
   reason?: string;
@@ -87,10 +86,6 @@ export async function signUp(input: SignUpInput, req: Request): Promise<{ userId
   const scope = await signUpScope(input);
   const db = getDb();
 
-  if (input.role === "citizen" && input.householdId) {
-    const [household] = await db.select().from(households).where(eq(households.id, input.householdId)).limit(1);
-    if (!household || household.villageCode !== scope.villageCode) throw new HttpError(400, "INVALID_HOUSEHOLD_LINK");
-  }
   const [existing] = await db.select({ id: users.id }).from(users).where(
     input.channel === "email" ? eq(users.email, identifier) : eq(users.phone, identifier),
   ).limit(1);
@@ -103,7 +98,7 @@ export async function signUp(input: SignUpInput, req: Request): Promise<{ userId
     id: userId,
     role: input.role,
     status: "pending",
-    householdId: input.role === "citizen" ? input.householdId ?? null : null,
+    householdId: null,
     facilityId: input.role === "doctor" ? input.facilityId ?? null : null,
     schoolId: input.role === "teacher" ? input.schoolId ?? null : null,
     ...scope,
@@ -175,11 +170,13 @@ export async function passwordLogin(input: { email: string; password: string; re
   ] as const;
   await assertRateLimitNotBlocked("auth.password_login", [...buckets]);
   const [row] = await getDb().select().from(users).where(eq(users.email, email)).limit(1);
-  if (!verifyPassword(input.password, row?.passwordHash ?? dummyPasswordHash)) {
+  const passwordMatches = verifyPassword(input.password, row?.passwordHash ?? dummyPasswordHash);
+  if (!row || !passwordMatches) {
     await enforceRateLimit("auth.password_login", [...buckets]);
     throw new HttpError(401, "INVALID_LOGIN");
   }
   if (row.status !== "active") throw new HttpError(403, "ACCOUNT_NOT_ACTIVE");
+  if (!row.contactVerifiedAt) throw new HttpError(403, "CONTACT_VERIFICATION_REQUIRED");
   const user = await loadAuthUser(row.id);
   if (!user) throw new HttpError(401, "INVALID_LOGIN");
   await resetRateLimit("auth.password_login", [...buckets]);

@@ -131,7 +131,7 @@ export async function seedDemoAccounts(household: SeedHousehold, actorId: string
         facilityId: null,
         schoolId: null,
         householdId: null,
-        contactVerifiedAt: null,
+        contactVerifiedAt: new Date("2026-12-01T00:00:00.000Z"),
         consentAt: new Date("2026-12-01T00:00:00.000Z"),
         consentPurpose: "Synthetic staff applicant for demonstrating the approval workflow.",
         ...scope,
