@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: '**/*.spec.ts',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -24,7 +25,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run build && npm start',
+    command: 'npm run build && DEMO_MODE=true npm start',
     url: 'http://127.0.0.1:3000/api/auth/demo-accounts',
     reuseExistingServer: true,
     timeout: 120000,
