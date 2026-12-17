@@ -15,6 +15,9 @@ import '@fontsource/noto-sans-ol-chiki/ol-chiki-600.css'
 import './index.css'
 import { TRPCProvider } from "@/providers/trpc"
 import App from './App.tsx'
+import { startOfflineQueue } from './lib/offline-queue'
+
+startOfflineQueue()
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

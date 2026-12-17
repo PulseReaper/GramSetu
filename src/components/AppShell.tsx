@@ -1,8 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
   Activity, BookOpenCheck, ChevronDown, CircleHelp, CloudOff, GraduationCap,
-  HandCoins, HeartPulse, House, LayoutDashboard, Menu, MessageSquareText,
+  CloudUpload, HandCoins, HeartPulse, House, LayoutDashboard, Menu, MessageSquareText,
   Network, Search, Settings2, ShieldAlert, Stethoscope, UserCheck, Users, Waves, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -11,6 +12,8 @@ import { getLanguage, languageOptions, translate, type LanguageCode } from '../i
 import { canReadProgrammePages, canReviewStaff, canUseDashboard, canUseHouseholdRegister, roleModules } from '../lib/access'
 import { homeForUser, useSession } from '../modules/auth/session'
 import { useHouseholds } from '../modules/households/api'
+import { usePendingOfflineMutations } from '../modules/offline/hooks'
+import { syncOfflineMutations } from '../lib/offline-queue'
 import { useUiStore } from '../store/ui'
 import type { ModuleKey } from '../types'
 import { HelpDrawer } from './HelpDrawer'
@@ -48,7 +51,10 @@ export function AppShell() {
   const [helpHiddenOnPath, setHelpHiddenOnPath] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const pendingOffline = usePendingOfflineMutations()
   const location = useLocation()
   const helpVisible = helpHiddenOnPath !== location.pathname
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true)
@@ -111,6 +117,23 @@ export function AppShell() {
     window.speechSynthesis.speak(utterance)
   }
 
+  const syncQueuedWrites = async () => {
+    setSyncing(true)
+    try {
+      const result = await syncOfflineMutations(true)
+      if (result.sent) {
+        await queryClient.invalidateQueries()
+        toast.success(`${result.sent} queued ${result.sent === 1 ? 'write' : 'writes'} acknowledged by the server.`)
+      }
+      if (result.failed) toast.error(`${result.failed} queued ${result.failed === 1 ? 'write needs' : 'writes need'} attention before retrying.`)
+      if (!result.sent && !result.failed && result.remaining) toast.error('The server could not be reached. Your writes remain queued.')
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Offline synchronization failed')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   const signOut = async () => {
     setLoggingOut(true)
     try {
@@ -125,7 +148,7 @@ export function AppShell() {
   return (
     <div className={cx('app-shell', currentLanguage.rtl && 'rtl-shell')}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      {!online ? <div className="offline-banner" role="status"><CloudOff size={16} /><strong>{t('offline')}</strong><span>Server reads and writes need a connection. Do not close a form while its request is pending.</span></div> : null}
+      {!online || pendingOffline ? <div className="offline-banner" role="status">{online ? <CloudUpload size={16} /> : <CloudOff size={16} />}<strong>{online ? `${pendingOffline} pending server ${pendingOffline === 1 ? 'write' : 'writes'}` : t('offline')}</strong><span>{online ? 'Queued on this device. Nothing is marked delivered until the server acknowledges it.' : `${pendingOffline} queued ${pendingOffline === 1 ? 'write' : 'writes'} · reconnect to synchronize.`}</span>{pendingOffline ? <button className="offline-sync" disabled={syncing || !online} onClick={syncQueuedWrites}>{syncing ? 'Syncing…' : 'Sync now'}</button> : null}</div> : null}
       <aside id="primary-sidebar" className={cx('sidebar', mobileNav && 'sidebar-open')} aria-label="Primary navigation" onClick={(event) => { if ((event.target as HTMLElement).closest('a')) { setMobileNav(false); setProfileOpen(false) } }}>
         <div className="brand-row"><Link to={homeForUser(user)} className="brand" aria-label="GramSetu home"><Network size={26} strokeWidth={1.5} /><span><strong>GramSetu</strong><small>ଗ୍ରାମସେତୁ · Odisha</small></span></Link><button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={20} /></button></div>
         <nav className="sidebar-nav">
