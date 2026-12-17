@@ -4,12 +4,14 @@ import { jobRuns } from "@db/schema";
 import { cleanupOtpChallenges } from "../auth/otp-service";
 import { log } from "../lib/logger";
 import { getDb } from "../queries/connection";
+import { processNotifications } from "./notification-processor";
 import { processOutboxEvents } from "./outbox-processor";
-import { refreshDashboardRollups } from "./rollup";
+import { ensureDashboardRollupRows, refreshDashboardRollups } from "./rollup";
 
 const OUTBOX_INTERVAL_MS = 60_000;
+const NOTIFICATION_INTERVAL_MS = 60_000;
 const OTP_CLEANUP_INTERVAL_MS = 6 * 60 * 60_000;
-const ROLLUP_INTERVAL_MS = 5 * 60_000;
+const ROLLUP_INTERVAL_MS = 15 * 60_000;
 
 const timers: NodeJS.Timeout[] = [];
 const running = new Set<string>();
@@ -69,8 +71,15 @@ export function startBackgroundJobs(): void {
     const result = await processOutboxEvents(50);
     return result.processed + result.retries + result.deadLetters;
   }));
+  every(NOTIFICATION_INTERVAL_MS, () => runSafely("notification.process", async () => {
+    const result = await processNotifications(50);
+    return result.sent + result.failed + result.unconfigured;
+  }));
   every(OTP_CLEANUP_INTERVAL_MS, () => runSafely("otp.cleanup", () => cleanupOtpChallenges()));
-  every(ROLLUP_INTERVAL_MS, () => runSafely("dashboard.rollup-refresh", () => refreshDashboardRollups()));
+  every(ROLLUP_INTERVAL_MS, () => runSafely("dashboard.rollup-refresh", async () => {
+    await ensureDashboardRollupRows();
+    return refreshDashboardRollups();
+  }));
 }
 
 export function stopBackgroundJobs(): void {

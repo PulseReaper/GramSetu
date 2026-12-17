@@ -9,6 +9,7 @@ import {
   households,
   householdTimeline,
   householdWaterSources,
+  notifications,
   nutritionScreenings,
   outbox,
   pregnancies,
@@ -16,6 +17,8 @@ import {
   screenings,
   supportTickets,
   telemedCases,
+  users,
+  userVillageAssignments,
   vulnerableRegistry,
   waterSources,
   waterTests,
@@ -40,6 +43,7 @@ interface Feedback {
   payload?: Record<string, unknown>;
   userId?: string | null;
   alert?: boolean;
+  notifyMembers?: boolean;
 }
 
 function scopeOf(row: Scope): Scope {
@@ -65,6 +69,37 @@ async function requireHousehold(tx: OutboxTransaction, householdId: string): Pro
   const [household] = await tx.select().from(households).where(eq(households.id, householdId)).limit(1);
   if (!household) throw new Error("OUTBOX_HOUSEHOLD_NOT_FOUND");
   return household;
+}
+
+async function queueInAppNotification(
+  tx: OutboxTransaction,
+  event: OutboxEvent,
+  scope: Scope,
+  feedback: Feedback,
+  options: {
+    alertId: string;
+    language: string;
+    recipientUserId?: string | null;
+    householdId?: string | null;
+    payload: Record<string, unknown>;
+  },
+): Promise<void> {
+  await tx.insert(notifications).values({
+    id: randomUUID(),
+    eventId: event.id,
+    recipientUserId: options.recipientUserId ?? null,
+    householdId: options.householdId ?? null,
+    channel: "in_app",
+    language: options.language,
+    subjectKey: feedback.titleKey,
+    bodyKey: feedback.detailKey,
+    payloadJson: { ...options.payload, alertId: options.alertId },
+    status: "queued",
+    providerMessageId: null,
+    failureReason: null,
+    sentAt: null,
+    ...scopeOf(scope),
+  });
 }
 
 async function addFeedback(
@@ -97,8 +132,9 @@ async function addFeedback(
     });
   }
   if (feedback.alert === false) return;
+  const alertId = randomUUID();
   await tx.insert(alerts).values({
-    id: randomUUID(),
+    id: alertId,
     userId: feedback.userId ?? null,
     householdId: household.id,
     titleKey: feedback.titleKey,
@@ -107,6 +143,28 @@ async function addFeedback(
     severity: feedback.severity,
     readAt: null,
     ...scopeOf(household),
+  });
+
+  if (feedback.notifyMembers) {
+    const members = await tx.select({ id: householdMembers.id }).from(householdMembers)
+      .where(eq(householdMembers.householdId, household.id)).orderBy(asc(householdMembers.id));
+    for (const member of members) {
+      await queueInAppNotification(tx, event, household, feedback, {
+        alertId,
+        language: household.preferredLanguage,
+        householdId: household.id,
+        payload: { ...payload, memberId: member.id },
+      });
+    }
+    return;
+  }
+
+  await queueInAppNotification(tx, event, household, feedback, {
+    alertId,
+    language: household.preferredLanguage,
+    recipientUserId: feedback.userId,
+    householdId: household.id,
+    payload,
   });
 }
 
@@ -117,20 +175,28 @@ async function addUserAlert(
   feedback: Feedback,
 ): Promise<void> {
   if (!feedback.userId) return;
+  const alertId = randomUUID();
+  const payload = {
+    title: feedback.title,
+    detail: feedback.detail,
+    ...feedback.payload,
+  };
   await tx.insert(alerts).values({
-    id: randomUUID(),
+    id: alertId,
     userId: feedback.userId,
     householdId: null,
     titleKey: feedback.titleKey,
     detailKey: feedback.detailKey,
-    payloadJson: {
-      title: feedback.title,
-      detail: feedback.detail,
-      ...feedback.payload,
-    },
+    payloadJson: payload,
     severity: feedback.severity,
     readAt: null,
     ...scopeOf(scope),
+  });
+  await queueInAppNotification(tx, event, scope, feedback, {
+    alertId,
+    language: "or",
+    recipientUserId: feedback.userId,
+    payload,
   });
 }
 
@@ -148,12 +214,32 @@ async function handleHouseholdTimeline(tx: OutboxTransaction, event: OutboxEvent
   });
 }
 
+function hasEventScope(event: OutboxEvent, row: Scope): boolean {
+  return event.stateCode === row.stateCode
+    && event.districtCode === row.districtCode
+    && event.blockCode === row.blockCode
+    && event.gpCode === row.gpCode
+    && event.villageCode === row.villageCode;
+}
+
 async function waterContext(tx: OutboxTransaction, event: OutboxEvent) {
+  const payloadTestId = payloadString(event, "waterTestId");
+  const payloadSourceId = payloadString(event, "waterSourceId");
+  if (payloadTestId && payloadTestId !== event.aggregateId) {
+    throw new Error("OUTBOX_WATER_TEST_MISMATCH");
+  }
+
   const [test] = await tx.select().from(waterTests).where(eq(waterTests.id, event.aggregateId)).limit(1);
-  const sourceId = payloadString(event, "waterSourceId") ?? test?.waterSourceId ?? event.aggregateId;
+  if (test && !hasEventScope(event, test)) throw new Error("OUTBOX_WATER_TEST_SCOPE_MISMATCH");
+  if (test && payloadSourceId && payloadSourceId !== test.waterSourceId) {
+    throw new Error("OUTBOX_WATER_SOURCE_MISMATCH");
+  }
+
+  const sourceId = test?.waterSourceId ?? payloadSourceId ?? event.aggregateId;
   const [source] = await tx.select().from(waterSources).where(eq(waterSources.id, sourceId)).limit(1);
   if (!source) throw new Error("OUTBOX_WATER_SOURCE_NOT_FOUND");
-  return { source, testId: payloadString(event, "waterTestId") ?? test?.id ?? null };
+  if (!hasEventScope(event, source)) throw new Error("OUTBOX_WATER_SOURCE_SCOPE_MISMATCH");
+  return { source, testId: test?.id ?? payloadTestId ?? null };
 }
 
 async function handleWaterSourceStatus(tx: OutboxTransaction, event: OutboxEvent): Promise<void> {
@@ -165,6 +251,32 @@ async function handleWaterSourceStatus(tx: OutboxTransaction, event: OutboxEvent
   const passed = latestTest?.passed ?? event.eventType === "WaterTestPassed";
   await tx.update(waterSources).set({ status: passed ? "safe" : "unsafe" })
     .where(eq(waterSources.id, source.id));
+}
+
+async function waterStaffIds(tx: OutboxTransaction, source: Scope): Promise<string[]> {
+  const recipients = new Set<string>();
+  const scope = scopeOf(source);
+  if (scope.villageCode) {
+    const ashas = await tx.select({ id: users.id }).from(userVillageAssignments)
+      .innerJoin(users, eq(users.id, userVillageAssignments.userId))
+      .where(and(
+        eq(userVillageAssignments.stateCode, scope.stateCode),
+        eq(userVillageAssignments.villageCode, scope.villageCode),
+        eq(users.role, "asha"),
+        eq(users.status, "active"),
+      )).orderBy(asc(users.id));
+    for (const asha of ashas) recipients.add(asha.id);
+  }
+  if (scope.gpCode) {
+    const officers = await tx.select({ id: users.id }).from(users).where(and(
+      eq(users.stateCode, scope.stateCode),
+      eq(users.gpCode, scope.gpCode),
+      eq(users.role, "panchayat_officer"),
+      eq(users.status, "active"),
+    )).orderBy(asc(users.id));
+    for (const officer of officers) recipients.add(officer.id);
+  }
+  return [...recipients].sort();
 }
 
 async function handleWaterHouseholds(tx: OutboxTransaction, event: OutboxEvent): Promise<void> {
@@ -182,17 +294,25 @@ async function handleWaterHouseholds(tx: OutboxTransaction, event: OutboxEvent):
   const failures = Array.isArray(event.payloadJson.failures)
     ? event.payloadJson.failures.filter((value): value is string => typeof value === "string").slice(0, 20)
     : [];
+  const feedback: Feedback = {
+    titleKey: failed ? "water.test_failed.title" : "water.test_passed.title",
+    detailKey: failed ? "water.test_failed.detail" : "water.test_passed.detail",
+    title: failed ? "Unsafe water screening" : "Water screening passed",
+    detail: failed
+      ? "A linked water source failed screening. Follow field verification and safety guidance."
+      : "A linked water source passed the configured screening checks.",
+    severity: failed ? "urgent" : "ok",
+    payload: { waterSourceId: source.id, waterSourceCode: source.code, waterTestId: testId, failures },
+    alert: failed,
+    notifyMembers: true,
+  };
   for (const { household } of targets) {
-    await addFeedback(tx, event, household, {
-      titleKey: failed ? "water.test_failed.title" : "water.test_passed.title",
-      detailKey: failed ? "water.test_failed.detail" : "water.test_passed.detail",
-      title: failed ? "Unsafe water screening" : "Water screening passed",
-      detail: failed
-        ? "A linked water source failed screening. Follow field verification and safety guidance."
-        : "A linked water source passed the configured screening checks.",
-      severity: failed ? "urgent" : "ok",
-      payload: { waterSourceId: source.id, waterSourceCode: source.code, waterTestId: testId, failures },
-    });
+    await addFeedback(tx, event, household, feedback);
+  }
+  if (!failed) return;
+
+  for (const userId of await waterStaffIds(tx, source)) {
+    await addUserAlert(tx, event, source, { ...feedback, userId });
   }
 }
 
@@ -238,7 +358,11 @@ async function handlePregnancyAnc(tx: OutboxTransaction, event: OutboxEvent): Pr
       });
     }
   }
-  if (values.length) await tx.insert(ancReminders).values(values);
+  if (values.length) {
+    await tx.insert(ancReminders).values(values).onDuplicateKeyUpdate({
+      set: { pregnancyId: pregnancy.id },
+    });
+  }
 }
 
 async function upsertVulnerability(
@@ -346,11 +470,6 @@ async function ensureReferral(
 ): Promise<void> {
   const [member] = await tx.select().from(householdMembers).where(eq(householdMembers.id, memberId)).limit(1);
   if (!member || member.householdId !== household.id) throw new Error("OUTBOX_MEMBER_HOUSEHOLD_MISMATCH");
-  const [existing] = await tx.select({ id: referrals.id }).from(referrals).where(and(
-    eq(referrals.sourceType, sourceType),
-    eq(referrals.sourceId, sourceId),
-  )).limit(1);
-  if (existing) return;
   const facilityId = await resolveFacility(tx, event, household);
   await tx.insert(referrals).values({
     id: randomUUID(),
@@ -364,6 +483,8 @@ async function ensureReferral(
     assignedDoctorId: null,
     closedAt: null,
     ...scopeOf(household),
+  }).onDuplicateKeyUpdate({
+    set: { sourceId },
   });
 }
 
