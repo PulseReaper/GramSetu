@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { ArrowRight, CheckCircle2, Languages, Network, ShieldCheck, UserRound, WifiOff } from 'lucide-react'
 import { Button, Field, SegmentedControl } from '../components/ui'
-import { LocationPicker, type LocationSelection } from '../components/location/LocationPicker'
+import { LocationPicker, type LocationQueryStatus, type LocationSelection } from '../components/location/LocationPicker'
 import { roleLabels } from '../data/accounts'
 import { languageOptions, translate, type LanguageCode } from '../i18n'
 import { apiFetch, errorMessage } from '../lib/api'
@@ -180,6 +180,7 @@ function SignUpForm() {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>('citizen')
   const [location, setLocation] = useState<LocationSelection>({})
+  const [locationStatus, setLocationStatus] = useState<LocationQueryStatus>({ loading: true, unavailable: false })
   const [consent, setConsent] = useState(false)
   const [stage, setStage] = useState<'form' | 'verify' | 'done'>('form')
   const [error, setError] = useState('')
@@ -188,6 +189,14 @@ function SignUpForm() {
 
   const createAccount = async (event: FormEvent) => {
     event.preventDefault()
+    if (locationStatus.unavailable) {
+      setError('The location service is unavailable. Retry loading locations before creating an account.')
+      return
+    }
+    if (locationStatus.loading) {
+      setError('Wait for the location directory to finish loading before creating an account.')
+      return
+    }
     const locationCode = location[`${deepestLevel}Code` as keyof LocationSelection]
     if (!locationCode) {
       setError(`Select the ${deepestLevel === 'gp' ? 'Gram Panchayat' : deepestLevel} from the LGD location picker.`)
@@ -230,9 +239,10 @@ function SignUpForm() {
     <Field label={channel === 'email' ? 'Email' : 'Mobile number'} hint={channel === 'phone' ? 'Reserved numbers 9000000001–9000000099 use the labelled demo OTP.' : undefined}><input type={channel === 'email' ? 'email' : 'tel'} inputMode={channel === 'phone' ? 'numeric' : undefined} value={identifier} onChange={(event) => setIdentifier(channel === 'phone' ? event.target.value.replace(/\D/g, '').slice(0, 10) : event.target.value)} autoComplete={channel === 'email' ? 'email' : 'tel'} required /></Field>
     <Field label="Password for future sign-ins" hint="Optional · at least 10 characters"><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={password ? 10 : undefined} maxLength={128} autoComplete="new-password" /></Field>
     <Field label="Account type"><select value={role} onChange={(event) => { setRole(event.target.value as Role); setLocation({}) }}>{Object.entries(roleLabels).filter(([value]) => value !== 'super_admin').map(([value, label]) => <option key={value} value={value}>{label}{value === 'citizen' ? ' · activates after OTP' : ' · approval required'}</option>)}</select></Field>
-    <LocationPicker value={location} onChange={setLocation} deepestLevel={deepestLevel} />
+    <LocationPicker value={location} onChange={setLocation} deepestLevel={deepestLevel} onStatusChange={setLocationStatus} />
+    {locationStatus.unavailable ? <div className="form-error-banner" role="alert">Account creation is paused until the location directory is available. Use Retry above; your other entries will stay on this page.</div> : null}
     <label className="check-field"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required /><span>I consent to account creation, contact verification, role and location scoping, and the services I request. Purpose limitation applies under the DPDP Act 2023.</span></label>
     {error ? <div className="form-error-banner">{error}</div> : null}
-    <Button type="submit" loading={busy}>Create {role === 'citizen' ? 'citizen account' : 'staff approval request'}<ArrowRight size={16} /></Button>
+    <Button type="submit" loading={busy} disabled={locationStatus.loading || locationStatus.unavailable}>Create {role === 'citizen' ? 'citizen account' : 'staff approval request'}<ArrowRight size={16} /></Button>
   </form>
 }
