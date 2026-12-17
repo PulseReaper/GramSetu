@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react'
-import { CircleHelp, ExternalLink, MessageSquarePlus, Phone, Search } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
+import { ChevronLeft, ChevronRight, CircleHelp, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSearchParams } from 'react-router'
-import { Button, Field, PageHeader, Panel, PanelHeader, RiskBadge } from '../components/ui'
-import { useApp } from '../store/AppContext'
+import { Button, EmptyState, Field, PageHeader, Panel, PanelHeader, RiskBadge } from '../components/ui'
+import { errorMessage } from '../lib/api'
+import { useSession } from '../modules/auth/session'
+import { useCreateSupportTicket, useResolveSupportTicket, useSupportTickets } from '../modules/support/hooks'
 
 const helpArticles = [
   ['Offline field entry', 'Queue, reconnect and verify delivery without duplicate household events.'],
@@ -13,8 +15,14 @@ const helpArticles = [
   ['Language review workflow', 'Mark draft translations for human review before a production release.'],
 ]
 
+const statusLabels = {
+  open: 'Open',
+  assigned: 'Assigned',
+  resolved: 'Resolved',
+} as const
+
 export default function Support() {
-  const { data, addSupportTicket, resolveTicket, activeRole } = useApp()
+  const { user } = useSession()
   const [searchParams] = useSearchParams()
   const sourcePage = searchParams.get('page')?.trim() || '/support'
   const [category, setCategory] = useState('Field workflow')
@@ -23,24 +31,88 @@ export default function Support() {
     return question ? `Help question: ${question}\n\nWhat happened, and what did you expect? ` : ''
   })
   const [query, setQuery] = useState('')
-  const [error, setError] = useState('')
+  const [formError, setFormError] = useState('')
+  const [resolutionError, setResolutionError] = useState('')
+  const [cursors, setCursors] = useState<string[]>([])
+  const pendingSubmission = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null)
+  const createTicket = useCreateSupportTicket()
+  const resolveTicket = useResolveSupportTicket()
+  const tickets = useSupportTickets({ limit: 10, cursor: cursors.at(-1) })
+  const items = tickets.data?.items ?? []
+  const canResolve = user?.role === 'super_admin' || user?.role === 'district_officer'
+  const filteredArticles = helpArticles.filter(([title, detail]) => `${title} ${detail}`.toLowerCase().includes(query.toLowerCase()))
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (description.trim().length < 12) { setError('Please provide at least 12 characters.'); return }
-    addSupportTicket({ category, description: description.trim(), page: sourcePage })
-    setDescription('')
-    setError('')
-    toast.success('Support ticket added to the queue.')
+    const trimmedDescription = description.trim()
+    if (trimmedDescription.length < 12) {
+      setFormError('Please provide at least 12 characters.')
+      return
+    }
+
+    const fingerprint = JSON.stringify([category, trimmedDescription, sourcePage])
+    if (pendingSubmission.current?.fingerprint !== fingerprint) {
+      pendingSubmission.current = { fingerprint, idempotencyKey: crypto.randomUUID() }
+    }
+    setFormError('')
+    try {
+      await createTicket.mutateAsync({
+        category,
+        description: trimmedDescription,
+        page: sourcePage,
+        idempotencyKey: pendingSubmission.current.idempotencyKey,
+      })
+      pendingSubmission.current = null
+      setDescription('')
+      setCursors([])
+      toast.success('Support ticket saved.')
+    } catch (cause) {
+      setFormError(errorMessage(cause))
+    }
+  }
+
+  const resolve = async (id: string) => {
+    setResolutionError('')
+    try {
+      await resolveTicket.mutateAsync(id)
+      toast.success('Support ticket marked resolved.')
+    } catch (cause) {
+      setResolutionError(errorMessage(cause))
+    }
   }
 
   return <div className="page">
-    <PageHeader eyebrow="HELP & SUPPORT · EVERY ROLE" title="Support desk" description="Search the offline help pack, queue a problem report and track responses. The floating Help button provides screen-specific steps on every page." />
-    <div className="support-contact-strip"><a href="tel:+916800000000"><Phone size={17} /><span><strong>Programme helpline</strong><small>+91 68000 00000 · demo number</small></span></a><a href="https://wa.me/916800000000" target="_blank" rel="noreferrer"><MessageSquarePlus size={17} /><span><strong>WhatsApp support</strong><small>Opens a new conversation</small></span><ExternalLink size={14} /></a><a href="tel:112"><CircleHelp size={17} /><span><strong>Emergency 112</strong><small>For immediate danger only</small></span></a></div>
+    <PageHeader eyebrow="HELP & SUPPORT · EVERY ROLE" title="Support desk" description="Search the offline help pack, save a problem report and track its status. The floating Help button provides screen-specific steps on every page." />
+    <div className="support-contact-strip"><a href="tel:112"><CircleHelp size={17} /><span><strong>Emergency 112</strong><small>For immediate danger only · not a programme support number</small></span></a></div>
     <div className="module-two-column wide-left">
-      <Panel flush><PanelHeader title="Ticket queue" description={`${data.tickets.filter((item) => item.status !== 'Resolved').length} open · automatic page/device details included`} /><div className="ticket-list">{data.tickets.map((ticket) => <article key={ticket.id}><div className="ticket-top"><span>{ticket.id.slice(0, 22)}</span><RiskBadge value={ticket.status} /></div><h3>{ticket.category}</h3><p>{ticket.description}</p><div className="ticket-meta"><span>{ticket.requester}</span><span>{ticket.page}</span><time>{new Date(ticket.createdAt).toLocaleString('en-IN')}</time></div>{ticket.status !== 'Resolved' && (activeRole === 'super_admin' || activeRole === 'district_officer') ? <Button variant="secondary" size="sm" onClick={() => resolveTicket(ticket.id)}>Mark resolved</Button> : null}</article>)}</div></Panel>
-      <Panel flush><PanelHeader title="Report a problem" description={navigator.onLine ? 'Will enter the support queue' : 'Offline: queued on this device'} /><form className="padded-form" onSubmit={submit}><Field label="Category"><select value={category} onChange={(event) => setCategory(event.target.value)}><option>Field workflow</option><option>Offline sync</option><option>Incorrect record</option><option>Translation</option><option>Accessibility</option><option>Account access</option></select></Field><Field label="Description" error={error}><textarea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What happened, and what did you expect?" /></Field><Field label="Optional screenshot" hint="File name only — the image is NOT stored or uploaded in this demo."><input type="file" accept="image/*" /></Field><Button type="submit">Create support ticket</Button></form></Panel>
+      <Panel flush>
+        <PanelHeader title={canResolve ? 'Ticket queue' : 'My tickets'} description={`${items.filter((item) => item.status !== 'resolved').length} open on this page · saved ticket history`} />
+        {tickets.isLoading ? <div className="page-loader" aria-label="Loading support tickets"><span /><span /><span /></div> : null}
+        {tickets.error ? <EmptyState title="Tickets could not be loaded" description={errorMessage(tickets.error)} actionLabel="Retry" onAction={() => tickets.refetch()} /> : null}
+        {!tickets.isLoading && !tickets.error && !items.length ? <EmptyState title="No support tickets" description={canResolve ? 'There are no tickets in your authorized scope on this page.' : 'Submit the problem report form when you need help. Your saved tickets will appear here.'} /> : null}
+        {!tickets.error && items.length ? <div className="ticket-list">{items.map((ticket) => <article key={ticket.id}>
+          <div className="ticket-top"><span>{ticket.id.slice(0, 22)}</span><RiskBadge value={statusLabels[ticket.status]} /></div>
+          <h3>{ticket.category}</h3>
+          <p>{ticket.description}</p>
+          <div className="ticket-meta">
+            <span>{ticket.requester ? `${ticket.requester.name}${ticket.requester.email ? ` · ${ticket.requester.email}` : ''}` : 'Submitted by you'}</span>
+            <span>{ticket.page ?? 'No source page'}</span>
+            <time>{new Date(ticket.createdAt).toLocaleString('en-IN')}</time>
+          </div>
+          {ticket.status !== 'resolved' && canResolve ? <Button variant="secondary" size="sm" loading={resolveTicket.isPending && resolveTicket.variables === ticket.id} disabled={resolveTicket.isPending} onClick={() => resolve(ticket.id)}>Mark resolved</Button> : null}
+        </article>)}</div> : null}
+        {resolutionError ? <div className="form-error-banner">{resolutionError}</div> : null}
+        <div className="pagination"><span>{items.length} tickets on this page</span><div><Button variant="secondary" size="sm" disabled={!cursors.length || tickets.isFetching} onClick={() => setCursors((value) => value.slice(0, -1))}><ChevronLeft size={15} />Previous</Button><span>Page {cursors.length + 1}</span><Button variant="secondary" size="sm" disabled={!tickets.data?.nextCursor || tickets.isFetching} onClick={() => { if (tickets.data?.nextCursor) setCursors((value) => [...value, tickets.data!.nextCursor!]) }}>Next<ChevronRight size={15} /></Button></div></div>
+      </Panel>
+      <Panel flush>
+        <PanelHeader title="Report a problem" description="Saved to the persistent support queue; retrying the same submission will not create a duplicate." />
+        <form className="padded-form" onSubmit={submit}>
+          <Field label="Category"><select value={category} onChange={(event) => setCategory(event.target.value)}><option>Field workflow</option><option>Offline sync</option><option>Incorrect record</option><option>Translation</option><option>Accessibility</option><option>Account access</option></select></Field>
+          <Field label="Description" error={formError} hint="Screenshots are not yet accepted. Include any relevant error text in your description."><textarea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What happened, and what did you expect?" minLength={12} maxLength={5000} required /></Field>
+          <Button type="submit" loading={createTicket.isPending}>Create support ticket</Button>
+        </form>
+      </Panel>
     </div>
-    <Panel flush><PanelHeader title="Searchable help pack" description="Available offline after the PWA is installed" /><div className="filter-bar"><div className="inline-search grow"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search help articles" aria-label="Search help articles" /></div></div><div className="help-article-list">{helpArticles.filter(([title, detail]) => `${title} ${detail}`.toLowerCase().includes(query.toLowerCase())).map(([title, detail]) => <details key={title}><summary><span><strong>{title}</strong><small>{detail}</small></span></summary><p>{detail} Use the role-specific guided tour from the Help panel, or queue a ticket if the steps do not resolve your issue.</p></details>)}</div></Panel>
+    <Panel flush><PanelHeader title="Searchable help pack" description="Available offline after the PWA is installed" /><div className="filter-bar"><div className="inline-search grow"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search help articles" aria-label="Search help articles" /></div></div><div className="help-article-list">{filteredArticles.map(([title, detail]) => <details key={title}><summary><span><strong>{title}</strong><small>{detail}</small></span></summary><p>{detail} Use the role-specific guided tour from the Help panel, or queue a ticket if the steps do not resolve your issue.</p></details>)}{!filteredArticles.length ? <EmptyState title="No matching help articles" description="Try a broader search or submit a support ticket with the details of your problem." /> : null}</div></Panel>
   </div>
 }

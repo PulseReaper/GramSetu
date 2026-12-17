@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccess, scopeFilter, type AuthUser, type Resource, type UserRole } from "./authz";
+import { canAccess, scopeFilter, USER_ROLES, type AuthUser, type Resource, type UserRole } from "./authz";
 
 const khordha = { stateCode: "21", districtCode: "362", blockCode: "3463", gpCode: "119652", villageCode: "408863" };
 const ganjam = { stateCode: "21", districtCode: "354", blockCode: "3375", gpCode: "117805", villageCode: "410244" };
@@ -101,6 +101,31 @@ describe("canAccess", () => {
     expect(canAccess(citizen, "support_ticket.read", resource("support_ticket", { ownerUserId: citizen.id }))).toBe(true);
     expect(canAccess(citizen, "support_ticket.read", resource("support_ticket", { ownerUserId: "other" }))).toBe(false);
     expect(canAccess(citizen, "integration.read", resource("integration"))).toBe(false);
+  });
+
+  it("allows every role to create and read only its own support tickets", () => {
+    for (const role of USER_ROLES) {
+      const actor = user(role);
+      expect(canAccess(actor, "support_ticket.create", resource("support_ticket", { ownerUserId: actor.id }))).toBe(true);
+      expect(canAccess(actor, "support_ticket.read", resource("support_ticket", { ownerUserId: actor.id }))).toBe(true);
+      expect(canAccess(actor, "support_ticket.create", resource("support_ticket", { ownerUserId: "someone-else" }))).toBe(false);
+      if (role !== "super_admin" && role !== "district_officer") {
+        expect(canAccess(actor, "support_ticket.read", resource("support_ticket", { ownerUserId: "someone-else" }))).toBe(false);
+      }
+    }
+  });
+
+  it("limits support resolution and staff queues to authorized officers in scope", () => {
+    const officer = user("district_officer");
+    const otherOwner = resource("support_ticket", { ownerUserId: "citizen-1" });
+    expect(canAccess(officer, "support_ticket.read", otherOwner)).toBe(true);
+    expect(canAccess(officer, "support_ticket.resolve", otherOwner)).toBe(true);
+    expect(canAccess(officer, "support_ticket.resolve", resource("support_ticket", { ownerUserId: "citizen-1", scope: ganjam }))).toBe(false);
+    expect(canAccess(user("district_officer", { districtCode: null }), "support_ticket.resolve", otherOwner)).toBe(false);
+    expect(canAccess(user("block_officer"), "support_ticket.resolve", otherOwner)).toBe(false);
+    expect(canAccess(user("citizen", { householdId: "hh-1" }), "support_ticket.resolve", resource("support_ticket", { ownerUserId: "citizen-1" }))).toBe(false);
+    expect(canAccess(user("super_admin"), "support_ticket.resolve", otherOwner)).toBe(true);
+    expect(canAccess(user("super_admin"), "support_ticket.resolve", resource("support_ticket", { scope: { ...ganjam, stateCode: "22" } }))).toBe(false);
   });
 
   it("allows public alerts but not unrelated private records", () => {

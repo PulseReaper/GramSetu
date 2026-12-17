@@ -100,6 +100,7 @@ export type AuthAction =
   | "staff_request.approve"
   | "support_ticket.read"
   | "support_ticket.create"
+  | "support_ticket.resolve"
   | "integration.read"
   | "architecture.read"
   | "scale.read"
@@ -137,28 +138,30 @@ const ACTIONS: Record<UserRole, ReadonlySet<AuthAction>> = {
     "dashboard.read", "report.read", "impact.read", "integration.read", "architecture.read", "scale.read",
     "staff_request.read", "staff_request.approve", "disaster.read", "disaster.broadcast", "alert.read",
     "water.read", "complaint.read", "complaint.update", "safety.read_restricted",
+    "support_ticket.read", "support_ticket.create", "support_ticket.resolve",
   ]),
   block_officer: new Set([
     "dashboard.read", "report.read", "impact.read", "integration.read", "architecture.read", "scale.read",
     "staff_request.read", "staff_request.approve", "disaster.read", "disaster.broadcast", "alert.read",
-    "water.read", "complaint.read", "complaint.update",
+    "water.read", "complaint.read", "complaint.update", "support_ticket.read", "support_ticket.create",
   ]),
   panchayat_officer: new Set([
     "dashboard.read", "report.read", "impact.read", "integration.read", "architecture.read", "scale.read",
     "complaint.read", "complaint.update", "water.read", "water.update", "disaster.read", "disaster.plan",
-    "alert.read", "safety.read_restricted",
+    "alert.read", "safety.read_restricted", "support_ticket.read", "support_ticket.create",
   ]),
   doctor: new Set([
     "dashboard.read", "telemed.read", "telemed.review", "telemed.reply", "telemed.prescribe", "telemed.close",
-    "referral.read", "referral.review", "referral.close", "alert.read",
+    "referral.read", "referral.review", "referral.close", "alert.read", "support_ticket.read", "support_ticket.create",
   ]),
   asha: new Set([
     "dashboard.read", "household.read", "household.create", "household.update", "screening.read",
     "screening.create", "maternal.read", "maternal.create", "nutrition.read", "nutrition.create",
-    "water.read", "water.test", "telemed.read", "telemed.create", "alert.read",
+    "water.read", "water.test", "telemed.read", "telemed.create", "alert.read", "support_ticket.read", "support_ticket.create",
   ]),
   teacher: new Set([
     "dashboard.read", "education.read", "education.write", "lesson_pack.read", "lesson_pack.write", "alert.read",
+    "support_ticket.read", "support_ticket.create",
   ]),
   citizen: new Set([
     "household.read", "complaint.read", "complaint.create", "safety.create", "skill_passport.read",
@@ -184,6 +187,7 @@ const ACTION_KINDS: Record<AuthAction, readonly ResourceKind[]> = {
   "disaster.read": ["disaster"], "disaster.plan": ["disaster"], "disaster.broadcast": ["disaster"],
   "alert.read": ["alert"], "staff_request.read": ["staff_request"], "staff_request.approve": ["staff_request"],
   "support_ticket.read": ["support_ticket"], "support_ticket.create": ["support_ticket"],
+  "support_ticket.resolve": ["support_ticket"],
   "integration.read": ["integration"], "architecture.read": ["architecture"], "scale.read": ["scale"],
   "impact.read": ["impact"], "admin.users": ["admin"], "admin.content": ["admin"], "admin.audit": ["admin"],
   "admin.reset": ["admin"], "admin.view_as": ["admin"],
@@ -229,9 +233,21 @@ function withinLocation(user: AuthUser, scope?: LocationScope): boolean {
 
 export function canAccess(user: AuthUser, action: AuthAction, resource: Resource): boolean {
   if (user.status !== "active") return false;
-  if (user.role === "super_admin") return true;
+  if (resource.kind === "support_ticket" && action === "support_ticket.create" && resource.ownerUserId !== user.id) return false;
+  if (user.role === "super_admin") {
+    if (resource.kind === "support_ticket" && resource.scope?.stateCode && resource.scope.stateCode !== (user.stateCode ?? "21")) return false;
+    return true;
+  }
   if (!ACTIONS[user.role].has(action) || !ACTION_KINDS[action].includes(resource.kind)) return false;
   if (action === "alert.read" && resource.isPublic) return true;
+
+  if (resource.kind === "support_ticket") {
+    if (action === "support_ticket.create") return resource.ownerUserId === user.id;
+    if (action === "support_ticket.read") {
+      if (resource.ownerUserId === user.id) return true;
+      return user.role === "district_officer" && withinLocation(user, resource.scope);
+    }
+  }
 
   if (user.role === "citizen") {
     if (resource.ownerUserId) return resource.ownerUserId === user.id;
