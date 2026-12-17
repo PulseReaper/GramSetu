@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 async function migrate() {
   const database = new PGlite();
-  for (const filename of ["0001_initial.sql", "0002_step2_auth.sql"]) {
+  for (const filename of ["0001_initial.sql", "0002_step2_auth.sql", "0003_event_idempotency.sql"]) {
     const migration = await readFile(fileURLToPath(new URL(`./${filename}`, import.meta.url)), "utf8");
     await database.exec(migration);
   }
@@ -38,7 +38,7 @@ describe("PostgreSQL compatibility migration", () => {
       expect(Number(tables.rows[0].count)).toBe(43);
       expect(Number(enums.rows[0].count)).toBe(30);
       expect(Number(foreignKeys.rows[0].count)).toBe(41);
-      expect(Number(uniqueKeys.rows[0].count)).toBe(28);
+      expect(Number(uniqueKeys.rows[0].count)).toBe(30);
       expect(Number(triggers.rows[0].count)).toBe(25);
       expect(Number(memberIndex.rows[0].count)).toBe(1);
     } finally {

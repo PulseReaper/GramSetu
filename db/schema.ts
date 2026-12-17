@@ -344,7 +344,9 @@ export const ancReminders = mysqlTable("anc_reminders", {
   ...scope(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (table) => ({
+  reminderUnique: uniqueIndex("anc_reminder_unique").on(table.pregnancyId, table.dueAt, table.recipient),
+}));
 
 export const nutritionScreenings = mysqlTable("nutrition_screenings", {
   id: id().primaryKey(),
@@ -392,7 +394,9 @@ export const referrals = mysqlTable("referrals", {
   ...scope(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (table) => ({
+  sourceUnique: uniqueIndex("referral_source_unique").on(table.sourceType, table.sourceId),
+}));
 
 export const storedFiles = mysqlTable(
   "stored_files",

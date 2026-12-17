@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, eq, ne, type SQL } from "drizzle-orm";
+import { and, asc, count, countDistinct, eq, gte, ne, type SQL } from "drizzle-orm";
 import {
   complaints,
   dashboardRollups,
@@ -27,9 +27,9 @@ function atLocation(table: ScopedColumns, level: string, code: string): SQL {
 }
 
 /**
- * Refreshes already-defined rollup rows as current snapshots. Rollup creation
- * remains an administrative/data-model decision; this hook does not invent
- * locations or retention windows.
+ * Refreshes current-stock and windowed-activity metrics for already-defined
+ * rows. Rollup creation remains an administrative/data-model decision; this
+ * hook does not invent locations or retention windows.
  */
 export async function refreshDashboardRollups(limit = 100): Promise<number> {
   const db = getDb();
@@ -38,7 +38,8 @@ export async function refreshDashboardRollups(limit = 100): Promise<number> {
     .orderBy(asc(dashboardRollups.refreshedAt), asc(dashboardRollups.id)).limit(boundedLimit);
   for (const row of rows) {
     const condition = (table: ScopedColumns) => atLocation(table, row.locationLevel, row.locationCode);
-    const [householdCount, memberCount, highRisk, sam, unsafe, openComplaints] = await Promise.all([
+    const windowStart = new Date(Date.now() - row.windowDays * 24 * 60 * 60_000);
+    const [householdCount, memberCount, highRisk, sam, unsafe, openComplaints, newHouseholds, newHighRisk, samScreenings, openedComplaints] = await Promise.all([
       db.select({ value: count() }).from(households).where(condition(households)),
       db.select({ value: count() }).from(householdMembers).where(condition(householdMembers)),
       db.select({ value: count() }).from(pregnancies).where(and(
@@ -52,6 +53,20 @@ export async function refreshDashboardRollups(limit = 100): Promise<number> {
         .where(and(condition(waterSources), eq(waterSources.status, "unsafe"))),
       db.select({ value: count() }).from(complaints)
         .where(and(condition(complaints), ne(complaints.status, "resolved"))),
+      db.select({ value: count() }).from(households)
+        .where(and(condition(households), gte(households.createdAt, windowStart))),
+      db.select({ value: count() }).from(pregnancies).where(and(
+        condition(pregnancies),
+        eq(pregnancies.highRisk, true),
+        gte(pregnancies.createdAt, windowStart),
+      )),
+      db.select({ value: count() }).from(nutritionScreenings).where(and(
+        condition(nutritionScreenings),
+        eq(nutritionScreenings.classification, "SAM"),
+        gte(nutritionScreenings.measuredAt, windowStart),
+      )),
+      db.select({ value: count() }).from(complaints)
+        .where(and(condition(complaints), gte(complaints.createdAt, windowStart))),
     ]);
     await db.update(dashboardRollups).set({
       metricsJson: {
@@ -61,6 +76,10 @@ export async function refreshDashboardRollups(limit = 100): Promise<number> {
         samChildren: sam[0]?.value ?? 0,
         unsafeWaterSources: unsafe[0]?.value ?? 0,
         openComplaints: openComplaints[0]?.value ?? 0,
+        householdsCreatedInWindow: newHouseholds[0]?.value ?? 0,
+        highRiskPregnanciesRegisteredInWindow: newHighRisk[0]?.value ?? 0,
+        samScreeningsInWindow: samScreenings[0]?.value ?? 0,
+        complaintsOpenedInWindow: openedComplaints[0]?.value ?? 0,
       },
       refreshedAt: new Date(),
     }).where(eq(dashboardRollups.id, row.id));

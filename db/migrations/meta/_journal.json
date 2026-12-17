@@ -15,6 +15,13 @@
       "when": 1797414474138,
       "tag": "0001_complex_madame_web",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797484903437,
+      "tag": "0002_event_idempotency",
+      "breakpoints": true
     }
   ]
 }
