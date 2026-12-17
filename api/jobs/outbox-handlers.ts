@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import {
   alerts,
   ancReminders,
@@ -21,6 +21,7 @@ import {
   waterTests,
 } from "@db/schema";
 import type { getDb } from "../queries/connection";
+import { haversineDistanceKm } from "../lib/geo";
 import { OUTBOX_HANDLERS, type OutboxHandler } from "./outbox-policy";
 
 type Database = ReturnType<typeof getDb>;
@@ -157,9 +158,13 @@ async function waterContext(tx: OutboxTransaction, event: OutboxEvent) {
 
 async function handleWaterSourceStatus(tx: OutboxTransaction, event: OutboxEvent): Promise<void> {
   const { source } = await waterContext(tx, event);
-  await tx.update(waterSources).set({
-    status: event.eventType === "WaterTestFailed" ? "unsafe" : "safe",
-  }).where(eq(waterSources.id, source.id));
+  const [latestTest] = await tx.select().from(waterTests)
+    .where(eq(waterTests.waterSourceId, source.id))
+    .orderBy(desc(waterTests.testedAt), desc(waterTests.createdAt), desc(waterTests.id))
+    .limit(1);
+  const passed = latestTest?.passed ?? event.eventType === "WaterTestPassed";
+  await tx.update(waterSources).set({ status: passed ? "safe" : "unsafe" })
+    .where(eq(waterSources.id, source.id));
 }
 
 async function handleWaterHouseholds(tx: OutboxTransaction, event: OutboxEvent): Promise<void> {
@@ -219,8 +224,8 @@ async function handlePregnancyAnc(tx: OutboxTransaction, event: OutboxEvent): Pr
     const dueAt = addWeeks(pregnancy.lmp, week);
     if (dueAt.getTime() <= now || dueAt.getTime() > lastUsefulDate) continue;
     const recipients: Array<"mother" | "asha" | "family_contact"> = pregnancy.highRisk
-      ? ["mother", "asha", ...(week >= 28 ? ["family_contact" as const] : [])]
-      : ["mother"];
+      ? ["mother", "family_contact", "asha"]
+      : ["mother", "family_contact"];
     for (const recipient of recipients) {
       if (keys.has(`${dueAt.getTime()}:${recipient}`)) continue;
       values.push({
@@ -285,12 +290,29 @@ async function handlePregnancyTimeline(tx: OutboxTransaction, event: OutboxEvent
   });
 }
 
-async function resolveFacility(tx: OutboxTransaction, event: OutboxEvent, scope: Scope): Promise<string> {
+async function resolveFacility(tx: OutboxTransaction, event: OutboxEvent, scope: Household): Promise<string> {
   const requestedId = payloadString(event, "facilityId");
   if (requestedId) {
     const [facility] = await tx.select().from(facilities).where(eq(facilities.id, requestedId)).limit(1);
     if (!facility || facility.stateCode !== scope.stateCode) throw new Error("OUTBOX_REFERRAL_FACILITY_INVALID");
     return facility.id;
+  }
+
+  if (scope.latitude !== null && scope.longitude !== null) {
+    const candidates = await tx.select().from(facilities).where(and(
+      eq(facilities.stateCode, scope.stateCode),
+      eq(facilities.kind, "PHC"),
+    ));
+    const nearest = candidates
+      .filter((facility) => facility.latitude !== null && facility.longitude !== null)
+      .sort((a, b) => haversineDistanceKm(
+        { latitude: scope.latitude!, longitude: scope.longitude! },
+        { latitude: a.latitude!, longitude: a.longitude! },
+      ) - haversineDistanceKm(
+        { latitude: scope.latitude!, longitude: scope.longitude! },
+        { latitude: b.latitude!, longitude: b.longitude! },
+      ))[0];
+    if (nearest) return nearest.id;
   }
 
   const locationColumns = [

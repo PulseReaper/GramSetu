@@ -39,6 +39,7 @@ import { getDb } from "../queries/connection";
 import { HttpError } from "../routes/http";
 import { decryptSensitive, encryptSensitive } from "../security/encryption";
 import { auditValues } from "../auth/audit";
+import { triggerOutboxAfterWrite } from "../jobs/trigger";
 
 type HouseholdRow = typeof households.$inferSelect;
 type MemberRow = typeof householdMembers.$inferSelect;
@@ -390,6 +391,7 @@ export async function createHousehold(user: AuthUser, input: CreateHouseholdInpu
 
   const householdId = randomUUID();
   const memberId = randomUUID();
+  const eventId = randomUUID();
   const now = new Date();
   const code = `HH-${village.code}-${householdId.replaceAll("-", "").slice(0, 8).toUpperCase()}`;
   await db.transaction(async (tx) => {
@@ -426,7 +428,7 @@ export async function createHousehold(user: AuthUser, input: CreateHouseholdInpu
       });
     }
     await tx.insert(outbox).values({
-      id: randomUUID(),
+      id: eventId,
       eventType: "HouseholdRegistered",
       aggregateType: "household",
       aggregateId: householdId,
@@ -446,6 +448,7 @@ export async function createHousehold(user: AuthUser, input: CreateHouseholdInpu
       metadata: { code, villageCode: village.code, waterSourceLinked: Boolean(input.waterSourceId) },
     }));
   });
+  await triggerOutboxAfterWrite(eventId);
   return getHouseholdDetail(user, householdId);
 }
 
