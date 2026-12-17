@@ -1,161 +1,233 @@
 # GramSetu
 
-**One village platform, not ten disconnected tools.** GramSetu is an Odia-first, offline-capable functional prototype for KIIT 4th Hackathon 2027, Track 1: Healthy & Empowered Villages. It connects ten service modules through one shared Household Record and an idempotent event/outbox model.
+**One village platform, not ten disconnected tools.** GramSetu is an Odia-first, offline-capable village-services application built for **KIIT 4th Hackathon 2027 — Track 1: Healthy & Empowered Villages**. It connects household records, health and nutrition screening, water safety, telemedicine, education, livelihoods, safety, and disaster preparedness through a shared role- and location-scoped data model.
 
-> **Demo boundary:** this repository is a React + TypeScript browser-local prototype. All programme figures and household records are synthetic. Authentication, OTP, SMS, IVR, government integrations, AI assistance and sync delivery are demonstrations. Do not enter real personal or health data. The production Next.js / FastAPI / PostgreSQL architecture is documented below as a rollout target, not claimed as deployed infrastructure.
+> **Demo boundary:** the included records are synthetic and must not be replaced with real beneficiary data. The current application uses a real Hono API, MySQL database, secure server sessions, and transactional persistence for the workflows listed below. Some service modules remain browser-local demonstrations; no government programme integration is claimed as active.
 
 ## What is implemented
 
-- All 30 Odisha districts with LGD-derived district codes, a selectable five-metric choropleth, rankings, 30/90-day trends, and state → district → block → GP → village → household drill-down.
-- Exactly 60 detailed demo households across Chhanaghar (Jatni), Balipatna and Begunia in Khordha; other district rollups are deterministic synthetic summaries.
-- Seven role demos with role-filtered navigation and direct-route module checks, Super Admin view-as-role, staff approval/user administration demonstrations, audit views, content review and service health.
-- Ten modules: primary screening, maternal health, telemedicine, sanitation, water, nutrition, education, skills, women safety/SHG, and disaster preparedness.
-- Shared household pages with members, vulnerabilities, water links, linked module records and a combined event/outbox timeline.
-- Automatic event chains:
-  - `PregnancyRegistered` adds pregnancy vulnerability and creates a reminder/alert.
-  - SAM screening adds an ASHA follow-up alert and household timeline entry.
-  - `WaterTestFailed` fans out only to households linked to the failed source.
-- Explainable screening reasons, tested maternal/water/nutrition/readiness calculations, and “screening support, not a diagnosis” labelling.
-- Contextual Help on application screens, a rule-based offline assistant, guided tour, FAQs, support tickets and helplines.
-- Twenty-seven language options, Odia default, 62 validated shared interface keys per language, Santali/Ol Chiki options, RTL metadata, read-aloud and voice-input fallback where the browser supports it.
-- Installable PWA manifest, native service worker, build-generated content-hashed precache for entry/lazy chunks, CSS and fonts, same-origin static runtime caching, offline indicator, local event queue and explicit demo sync.
-- Keyboard-operable dialogs and district paths, visible focus states, responsive layouts, reduced-motion support and print summaries.
+### Working application foundation
+
+- **Server-backed authentication:** password and OTP sign-in, expiring challenges, attempt throttling, hashed session tokens, and `HttpOnly` / `SameSite` cookies. Production cookies use the `Secure` and `__Host-` protections.
+- **Server-side authorization:** protected APIs enforce role and State → District → Block → GP → Village scope. Client-side navigation is only a presentation aid, not the security boundary.
+- **MySQL persistence:** Drizzle ORM with validated transactions, audit records, idempotency keys, and a durable transactional outbox.
+- **Official location structure:** an LGD-derived Odisha hierarchy with real location codes, including all 30 districts and the complete imported district/block/GP/village structure.
+- **Household workflows:** scoped registration, search, member details, water-source links, encrypted contact fields, and a combined household timeline.
+- **Water safety:** source registration and persisted screenings with safe/unsafe status, idempotent retries, audit records, outbox events, and exact linked-household fan-out.
+- **Telemedicine:** authorized case packets, doctor replies, facility/village scoping, idempotency, audit records, and household timeline entries.
+- **Programme operations:** role-rooted dashboards, staff approval workflows, support tickets, administration endpoints, and scheduled background jobs.
+- **Durable offline writes:** supported water, telemedicine, and support mutations use an IndexedDB/Dexie queue. Queued writes are explicitly shown as unsaved until the server acknowledges them.
+
+### Demo and analysis experience
+
+- A deterministic baseline of **12 LGD villages, 240 households, 1,224 members, 48 water sources, and 24 water screenings** across 12 Odisha districts. Additional workflow records can increase these live totals.
+- A keyboard-accessible **30-district Odisha choropleth**, live district drill-down, location-ranking bars, and current-scope attention charts.
+- Persistent **Light / Dark / System** themes on both login and authenticated screens.
+- Ten service modules with role-filtered navigation, responsive layouts, visible focus states, reduced-motion support, and mobile overflow checks.
+- Twenty-seven language options, 62 validated shared interface keys per language, Odia and Santali/Ol Chiki support, RTL metadata, and browser-dependent read-aloud/voice-input fallbacks.
+- An installable PWA with a production service worker, content-hashed static precache, and runtime caching restricted to same-origin static assets.
+- Ten-second polling for live dashboard, household-detail, and telemedicine updates instead of a claimed realtime channel.
+
+### Persistence boundary
+
+| Area                                                                                                | Current implementation                                                                   |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Authentication, sessions, locations, dashboard                                                      | Hono API + MySQL                                                                         |
+| Households and members                                                                              | Hono API + MySQL                                                                         |
+| Water sources, tests, audit, outbox, timeline                                                       | Hono API + MySQL transactions                                                            |
+| Telemedicine cases and replies                                                                      | Hono API + MySQL transactions                                                            |
+| Support, staff requests, administration                                                             | Hono API + MySQL                                                                         |
+| Primary screening, maternal, sanitation, nutrition, education, skills, safety, and disaster modules | Still contain browser-local demonstration workflows; not all writes are server-persisted |
+| ABHA, BSKY, Mission Shakti, Subhadra, JJM, OSDMA, SMS/voice gateways                                | Optional adapters only; no external programme data exchange is active                    |
+
+## Architecture
+
+```text
+React 18 + strict TypeScript + Vite
+  ├─ TanStack Query for server state and 10-second polling
+  ├─ Zustand for language, theme, and remaining local demo state
+  ├─ Dexie / IndexedDB for supported offline mutations
+  ├─ Recharts for live dashboard analysis
+  └─ Native service worker for the static application shell
+                    │ HTTPS / JSON
+                    ▼
+Hono on Node.js
+  ├─ Zod request and query validation
+  ├─ Server sessions and role/location authorization
+  ├─ Route-scoped body limits and scrubbed request logging
+  ├─ Transactional domain services
+  └─ Scheduled outbox, notification, OTP-cleanup, and rollup jobs
+                    │
+                    ▼
+Drizzle ORM + mysql2 → MySQL
+  ├─ Application records and official LGD locations
+  ├─ Encrypted selected contact fields
+  ├─ Idempotency keys and audit records
+  └─ Durable outbox events and household timelines
+```
+
+The backend is self-contained in this repository and requires no external backend-as-a-service.
 
 ## Quick start
 
-Requires **Node.js 22.12+** and npm.
+### Requirements
+
+- **Node.js 22.12+** and npm
+- **MySQL 8+**
+- Network access for the first LGD import; downloaded Parquet files are cached under `/tmp/gramsetu-lgd` by default
+
+### 1. Install and configure
 
 ```bash
 npm install
+cp .env.example .env
+```
+
+Set the required values in `.env`:
+
+| Variable                 | Purpose                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `APP_ID`                 | Application identifier                                                               |
+| `APP_SECRET`             | Long random server secret used for session/OTP hashing and selected field encryption |
+| `DATABASE_URL`           | MySQL URL: `mysql://user:password@host:3306/database`                                |
+| `DEMO_MODE`              | Set to `true` only for synthetic demo accounts and fixed demo phone OTP              |
+| `ENABLE_BACKGROUND_JOBS` | Defaults to `true`; set to `false` to disable in-process scheduled jobs              |
+
+Optional email/SMS delivery settings are documented in `.env.example`. Provider credentials are server-only; unconfigured providers return an honest unavailable response rather than simulated delivery.
+
+### 2. Migrate, import locations, and seed the demo
+
+```bash
+npm run db:migrate
+npm run import:lgd
+npm run db:seed
+```
+
+The importer verifies the expected Odisha hierarchy counts. The seed verifies encrypted read-back, deterministic IDs, household/member counts, water screenings, audit rows, processed outbox events, and household timeline fan-out. Re-running it is idempotent.
+
+### 3. Run the application
+
+```bash
 npm run dev
 ```
 
-Open `http://localhost:3000`. A new or expired session starts at the explicit sign-in screen; choose a one-click demo role or enter an account from the table below. Demo sessions retain only an email reference and an eight-hour local expiry.
+Open **http://localhost:3000**. Vite serves the frontend and attaches the Hono API in development.
 
-Production build and preview:
+For a full production build and server:
 
 ```bash
 npm run build
-npm run preview
+npm start
 ```
 
-The service worker is registered only for production builds. Load the preview once online before testing an offline reload.
+`npm start` serves both the built frontend from `dist/public` and the API on port 3000. `npm run preview` is a frontend-only Vite preview and is not the full-stack production path.
 
 ## Demo accounts
 
-Every account uses password **`Demo@123`**. One-click role buttons do not require the password. Mock OTP: **`246810`**.
+With `DEMO_MODE=true`, the seed creates eight active role accounts. Every account uses password **`GramSetu2027!`**. The login page also provides one-click account selection.
 
-| Role | Email | Primary demonstration |
-|---|---|---|
-| Super Admin | `admin@gramsetu.demo` | State view, all modules, users, permissions, view-as-role, audit |
-| District / Block Officer | `district@gramsetu.demo` | District programme view and cross-module services |
-| Panchayat Officer | `panchayat@gramsetu.demo` | Sanitation SLA, water and disaster workflows |
-| PHC Doctor | `doctor@gramsetu.demo` | Screening, maternal, telemedicine reply, nutrition |
-| ASHA Worker | `asha@gramsetu.demo` | Household records, pregnancy, SAM, referrals, water |
-| Teacher | `teacher@gramsetu.demo` | Shared-device attendance and learning levels |
-| Citizen | `citizen@gramsetu.demo` | Telemedicine, complaints, water, skills, safety and disaster |
+| Role              | Email                          |
+| ----------------- | ------------------------------ |
+| Super Admin       | `super.admin@gramsetu.example` |
+| District Officer  | `district@gramsetu.example`    |
+| Block Officer     | `block@gramsetu.example`       |
+| Panchayat Officer | `panchayat@gramsetu.example`   |
+| PHC Doctor        | `doctor@gramsetu.example`      |
+| ASHA Worker       | `asha@gramsetu.example`        |
+| Teacher           | `teacher@gramsetu.example`     |
+| Citizen           | `citizen@gramsetu.example`     |
 
-The account and staff-approval flows are local demonstrations, not secure production identity. See [SECURITY.md](./SECURITY.md).
+For demo phone OTP sign-in, use a seeded demo phone and OTP **`246810`**. Fixed demo OTP behavior is disabled when `DEMO_MODE` is not `true`.
+
+These public credentials are only for synthetic demonstrations. Disable demo mode before any non-demo deployment.
+
+## Offline and background behavior
+
+- The service worker caches static application assets, not API responses or beneficiary records.
+- Supported failed network writes are queued locally with an idempotency key and visible pending status.
+- A queued item is removed only after server acknowledgement. Authentication/authorization failures remain visible rather than being presented as successful writes.
+- Reusing one idempotency key with a different payload is rejected.
+- The production Node process schedules outbox processing, notification processing, OTP cleanup, and dashboard rollups. Job runs are recorded in MySQL.
+- Offline support does not make browser-local module demonstrations equivalent to server-persisted workflows.
 
 ## Verification
 
 ```bash
-npm run lint                 # ESLint / React hooks checks
-npm test                     # Health, event and idempotency unit tests
-npm run test:translations    # 27 languages × 62 shared keys
-npx playwright install chromium
-npm run test:e2e             # Production-build browser workflows
-npm run build                # Strict TypeScript + Vite production build
-npm audit                    # Dependency advisory check
+npm run check                 # Strict TypeScript
+npm run lint                  # ESLint
+npm test                      # Unit and policy suites
+npm run test:translations     # 27 languages × 62 shared keys
+npm run build                 # Frontend + bundled production server
 ```
 
-The unit suite contains **48 passing tests**: 42 health-calculation tests and six event/outbox tests covering idempotent retries, SAM follow-up, exact water-alert fan-out and correct passing-water semantics. The final production-build Playwright run contains **45 passing browser tests** covering explicit authentication, all seven roles, direct-route restrictions, drill-down, linked pregnancy/SAM/water events, household registration, SOS, support and sanitation resolution, disaster alerts, persisted attendance, telemedicine, local outbox behavior, keyboard focus containment, RTL layouts, exact responsive overflow checks and true network-offline recovery—including first-time offline navigation to a lazy-loaded module. `npm run test:e2e:ui` opens the interactive runner.
+Database verification and integration tests:
 
-For a manual offline check, use a production preview rather than the development server: clear site data, load the app once online, wait for the service worker to activate, then disable the browser network and reload. The build injects the complete hashed asset manifest into `dist/sw.js`; runtime caching excludes API and user-data requests.
-
-## Screenshots
-
-| State command dashboard | Shared Household Record | Mobile water workflow |
-|---|---|---|
-| ![State command dashboard](./docs/screenshots/dashboard-desktop.png) | ![Shared Household Record](./docs/screenshots/household-desktop.png) | ![Mobile water workflow](./docs/screenshots/water-mobile.png) |
-
-## Implemented prototype architecture
-
-```text
-React 19 + strict TypeScript + Vite
-  ├─ Role-filtered screens and direct-route module checks
-  ├─ Shared AppContext state and browser-local persistence
-  ├─ Pure health calculators and pure event engine
-  │    └─ Timeline + alerts + outbox + audit in one state transition
-  ├─ Native service worker
-  │    ├─ Network-first HTML + offline app-shell fallback
-  │    ├─ Build-hashed entry/lazy/font precache
-  │    └─ Static-only same-origin runtime asset cache
-  └─ Local JSON/GeoJSON/language resources
+```bash
+npm run db:verify             # Clean isolated migration/import/seed verification
+npm run test:integration      # Isolated MySQL API integration suites
 ```
 
-The current demo persists data in `localStorage`; it does **not** use IndexedDB/Dexie, a remote database, server sessions or real notification delivery. Synced status changes after a short local delay. Identical idempotency keys do not create duplicate events, alerts or outbox entries.
+These commands require a `DATABASE_URL` user permitted to create and drop temporary databases. Each harness removes its temporary database after the run.
 
-## Production rollout architecture
+Browser workflows:
 
-```mermaid
-flowchart LR
-  subgraph Client[Installable PWA]
-    UI[Role-based Odia-first screens]
-    OUTBOX[IndexedDB outbox and conflict queue]
-    UI --> OUTBOX
-  end
-  OUTBOX -->|HTTPS + validated sync contracts| APP[Next.js 14 modular monolith]
-  APP --> PG[(PostgreSQL / Supabase / PostGIS)]
-  APP --> REDIS[(Redis)]
-  APP --> STORE[Signed object storage]
-  PG --> WORKER[pg-boss transactional outbox worker]
-  WORKER --> WATER[Exact-household water alerts]
-  WORKER --> VULN[Vulnerable-person registry]
-  WORKER --> ANC[ANC and ASHA reminders]
-  WATER --> NOTIFY[SMS / IVR / push / in-app]
-  VULN --> NOTIFY
-  ANC --> NOTIFY
-  APP --> AI[FastAPI AI service]
-  AI --> BHASHINI[Bhashini adapter]
-  APP --> GOV[Government adapters: ABHA / BSKY / JJM / OSDMA]
+```bash
+# The default configuration uses /usr/bin/chromium.
+# Set this when Chromium is installed elsewhere:
+export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium
+
+npm run test:e2e              # Production-build Playwright workflows
+npm run test:e2e:ui           # Interactive Playwright runner
 ```
 
-Production requirements not implemented in this preview include server-side authentication and session expiry, OTP rate limiting, PostgreSQL RLS by role/location, encrypted health/SOS/incident fields, real transactional sync, conflict review, media upload, external AI consent/anonymisation enforcement, live government adapters, central observability, CI/CD and container deployment.
+Focused suites can be run with Playwright file arguments, for example:
 
-## Privacy and clinical boundaries
+```bash
+npx playwright test tests/demo-experience.spec.ts
+npx playwright test tests/dashboard.spec.ts tests/water.spec.ts
+npx playwright test tests/household.spec.ts tests/telemed.spec.ts
+npx playwright test tests/responsive.spec.ts tests/offline.spec.ts
+```
 
-- Synthetic records only; browser storage is not encrypted and must not be used for real beneficiary data.
-- No personal health data is sent to an external AI provider by this prototype. The assistant is rule-based and local.
-- Nutrition uses transparent MUAC-first screening heuristics, not a validated WHO LMS/z-score implementation.
-- Water thresholds are demonstration screening checks, not laboratory confirmation or a complete potability assessment.
-- No medical record is silently merged with a server record because there is no server; production synchronization must surface conflicts for review.
-- SOS, quick exit and anonymous reporting are interaction demonstrations. They do not contact emergency services automatically. Visible `tel:` links require the user to place the call.
+Some older extended-workflow and authentication integration fixtures still require alignment with the server-backed contracts. Passing focused suites must not be reported as a passing full-suite run.
+
+## Security and privacy
+
+- Use **synthetic records only** in the supplied demo.
+- Keep `APP_SECRET`, database credentials, and delivery-provider credentials on the server. Never expose them through `VITE_*` variables, source files, Git remotes, logs, or screenshots.
+- Protected API endpoints perform server-side role/location checks; browser route guards are not relied upon for authorization.
+- Passwords, OTP challenges, and session tokens are not stored as plaintext equivalents. Selected household contact fields are encrypted at rest.
+- Water and nutrition outputs are screening aids, not diagnoses or laboratory confirmation.
+- SOS, quick exit, anonymous reporting, and visible `tel:` links must not be interpreted as automatic emergency-service dispatch.
+- No personal health data is sent to an external AI provider by this application.
+- Government adapters require approved interfaces, authorization, retention rules, and scoped verification before activation. Their presence in the UI is not a connectivity claim.
 
 ## Data and attribution
 
-- District names/codes: LGD-derived data from `planemad/india-local-government-directory` district CSV. Odisha State code is `21`; district codes are `344–373` as listed in `src/data/districts.ts`.
-- Boundaries: `datta07/INDIAN-SHAPEFILES`, CC BY 4.0, simplified with mapshaper; local paths and attribution are in `src/data/odishaGeo.ts`.
-- Block, GP, village and household codes marked `DEMO` are synthetic and must not be represented as official LGD identifiers.
-- District KPI figures, rankings and trends are deterministic synthetic demo figures, not official statistics.
-- IBM Plex Sans, Noto Sans Oriya and Noto Sans Ol Chiki are self-hosted through their Fontsource packages; each package’s SIL Open Font License is shipped in its `LICENSE` file. No Google Fonts or other third-party font request is made at runtime.
-- The local help assistant, notifications, SMS/IVR, government endpoints and IoT ingestion are explicitly mocked or rule-based; no external AI or government service is contacted.
-
-See [SECURITY.md](./SECURITY.md) for the full OWASP A01–A10 assessment, corrected findings, privacy limits and mandatory production controls.
+- **Locations:** LGD-derived Odisha data imported from the `ramSeraph/opendata` LGD Parquet release pinned in `scripts/import-lgd.ts`. Odisha State code is `21`; seeded villages use real LGD location codes.
+- **Map boundaries:** `datta07/INDIAN-SHAPEFILES`, **CC BY 4.0**, simplified with mapshaper. Local geometry and attribution are in `src/data/odishaGeo.ts`.
+- **Demo records:** deterministic synthetic households, members, water sources, screenings, and accounts. They are not official statistics or real people.
+- **Fonts:** IBM Plex Sans, Instrument Serif, Noto Sans Oriya, and Noto Sans Ol Chiki are self-hosted through Fontsource packages; no third-party font request is required at runtime.
 
 ## Key source map
 
 ```text
-src/types.ts                  Shared domain contracts
-src/data/seed.ts              60 detailed households and linked seed events
-src/data/districts.ts         30 district codes and synthetic rollups
-src/data/odishaGeo.ts         Local district boundaries and attribution
-src/store/eventEngine.ts      Idempotent events, alerts, outbox and water fan-out
-src/store/AppContext.tsx      Session, language, persistence and app mutations
-src/lib/health.ts             Pure screening and readiness calculations
-src/lib/access.ts             Role/module access matrix
-src/i18n/                     Language resources and review metadata
-src/components/OdishaMap.tsx  Keyboard-accessible choropleth
-public/sw.js                  Native production service worker
-scripts/check-translations.mjs Translation-completeness validation
+api/boot.ts                     Hono server, routes, logging, and production startup
+api/routes/                     Validated REST endpoints
+api/water/service.ts            Transactional water tests, audit, and outbox
+api/jobs/scheduler.ts           Tracked background jobs
+server/authz.ts                 Central role/location authorization
+contracts/                      Shared API contracts
+db/schema.ts                    MySQL/Drizzle schema
+db/seed-generator.ts            Deterministic synthetic demo generator
+db/seed.ts                      Idempotent seed and read-back verification
+scripts/import-lgd.ts           Odisha LGD import and hierarchy checks
+src/modules/                    Server-state queries and mutations
+src/lib/offline-queue.ts        Durable supported-write queue
+src/components/OdishaMap.tsx    Accessible district choropleth
+src/components/DashboardAnalytics.tsx Live charts
+src/lib/theme.ts                Light/Dark/System preference handling
+public/theme.js                 CSP-compatible no-flash theme initializer
+public/sw.js                    Production static-asset service worker
+tests/                          Playwright and isolated MySQL integration suites
 ```
