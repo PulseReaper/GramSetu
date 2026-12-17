@@ -11,7 +11,7 @@ const faqs = [
   { roles: ['all'], q: 'What happens when I have no network?', a: 'Household and dashboard reads and writes need a connection. Wait until you are online before submitting; no server write is assumed while offline.' },
   { roles: ['all'], q: 'Is the risk score a medical diagnosis?', a: 'No. Every score is screening support only. The reasons are shown so an ASHA worker or doctor can review them and make the clinical decision.' },
   { roles: ['asha', 'super_admin', 'district_officer'], q: 'How does a water alert reach a household?', a: 'Each household is linked to one or more source IDs. A failed test publishes WaterTestFailed once per linked household; the subscriber creates in-app and mock SMS alerts.' },
-  { roles: ['doctor', 'asha', 'super_admin'], q: 'Does telemedicine need a live video call?', a: 'No. Vitals, attachment names, voice notes and the complaint travel as a store-and-forward packet. The doctor can reply later.' },
+  { roles: ['doctor', 'asha', 'super_admin'], q: 'Does telemedicine need a live video call?', a: 'No. Symptoms, callback preference and recorded vitals travel as a store-and-forward packet. The doctor can reply later. Photos and audio are not accepted in this release.' },
   { roles: ['citizen', 'super_admin'], q: 'How do I leave the safety screen quickly?', a: 'Use Quick exit. GramSetu is replaced immediately by a neutral notes screen. Emergency calling still requires your device dialler.' },
 ]
 
@@ -21,7 +21,7 @@ function answerFor(query: string): { text: string; confident: boolean } {
   if (value.includes('pregnan') || value.includes('anc') || value.includes('ଗର୍ଭ')) return { text: 'Open Maternal & child health → Register pregnancy. The LMP determines the estimated due date. Risk reasons are shown, and the family contact receives the same demo reminder as the mother.', confident: true }
   if (value.includes('offline') || value.includes('sync') || value.includes('network')) return { text: 'Reconnect before reading or submitting server records. The app never assumes an offline request succeeded. The persistent offline write queue is introduced with the offline synchronization module.', confident: true }
   if (value.includes('sos') || value.includes('emergency') || value.includes('safety')) return { text: 'For immediate danger call 112. In Women safety, Silent SOS records a demo alert for the trusted circle and SHG leader. Quick exit replaces the app with a neutral screen.', confident: true }
-  if (value.includes('doctor') || value.includes('telemedicine')) return { text: 'Create a case packet in Telemedicine with vitals and attachments. A doctor signs in with doctor@gramsetu.example and replies from the same case queue; no live video is required.', confident: true }
+  if (value.includes('doctor') || value.includes('telemedicine')) return { text: 'Create a case packet in Telemedicine with symptoms and vitals. A doctor signs in with doctor@gramsetu.example and replies from the same server-backed case queue; no live video is required. Photos and audio are not accepted in this release.', confident: true }
   return { text: 'I am not confident enough to answer that from the offline help pack. You can prepare a support request with this page and your question attached, then review it before submitting.', confident: false }
 }
 

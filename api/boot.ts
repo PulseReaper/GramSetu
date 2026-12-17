@@ -17,6 +17,7 @@ import { locationRoutes } from "./routes/locations";
 import { optionRoutes } from "./routes/options";
 import { staffRequestRoutes } from "./routes/staff-requests";
 import { supportRoutes } from "./routes/support";
+import { telemedicineRoutes } from "./routes/telemedicine";
 import { waterRoutes } from "./routes/water";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
@@ -91,6 +92,7 @@ app.route("/api/households", householdRoutes);
 app.route("/api/dashboard", dashboardRoutes);
 app.route("/api/staff-requests", staffRequestRoutes);
 app.route("/api/support", supportRoutes);
+app.route("/api/telemedicine", telemedicineRoutes);
 app.route("/api/water", waterRoutes);
 app.route("/api/admin", adminRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));

@@ -6,7 +6,6 @@ import type {
   TimelineEvent,
   AlertItem,
   OutboxItem,
-  TelemedicineCase,
   Complaint,
   SupportTicket,
   AuditEntry,
@@ -464,20 +463,6 @@ function createEvents(households: Household[]): TimelineEvent[] {
     idempotencyKey: `sos-${sosHh.id}`,
   })
 
-  // Telemedicine packet
-  events.push({
-    id: makeId('EV', events.length + 1),
-    type: 'TelemedicinePacketSent',
-    module: 'telemed',
-    title: 'Telemedicine packet sent',
-    detail: 'Offline packet queued for doctor review',
-    occurredAt: isoDate(events.length + 18),
-    actor: 'ASHA Rani',
-    severity: 'attention',
-    linkedRecordIds: ['TM-001'],
-    idempotencyKey: 'telemed-tm001',
-  })
-
   return events
 }
 
@@ -544,35 +529,6 @@ function createOutbox(events: TimelineEvent[]): OutboxItem[] {
     attempts: i < 2 ? 1 : 0,
     createdAt: ev.occurredAt,
   }))
-}
-
-function createTelemedicine(households: Household[]): TelemedicineCase[] {
-  const rng = makeRng(6000)
-  const hhs = pickN(rng, households, 2)
-  return [
-    {
-      id: 'TM-001',
-      householdId: hhs[0].id,
-      memberId: hhs[0].members[0].id,
-      chiefComplaint: 'Fever with chills for 3 days, headache',
-      vitals: 'Temp 101.2 F, BP 118/76, HR 92',
-      status: 'Queued offline',
-      createdAt: '2026-12-09T07:30:00Z',
-      attachmentNames: ['photo_throat.jpg'],
-    },
-    {
-      id: 'TM-002',
-      householdId: hhs[1].id,
-      memberId: hhs[1].members[1]?.id ?? hhs[1].members[0].id,
-      chiefComplaint: 'Persistent cough, weight loss over 2 months',
-      vitals: 'Temp 99.1 F, BP 124/82, RR 22',
-      status: 'Advice received',
-      createdAt: '2026-12-05T10:00:00Z',
-      attachmentNames: ['chest_xray.pdf'],
-      doctorReply:
-        'Recommend sputum test and referral to DTC. Start provisional ATT after confirmation.',
-    },
-  ]
 }
 
 function createComplaints(): Complaint[] {
@@ -684,7 +640,6 @@ export function createSeedData(): AppData {
   const events = createEvents(households)
   const alerts = createAlerts()
   const outbox = createOutbox(events)
-  const telemedicineCases = createTelemedicine(households)
   const complaints = createComplaints()
   const tickets = createTickets()
   const audit = createAudit()
@@ -695,7 +650,6 @@ export function createSeedData(): AppData {
     events,
     alerts,
     outbox,
-    telemedicineCases,
     complaints,
     tickets,
     audit,

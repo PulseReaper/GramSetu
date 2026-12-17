@@ -568,16 +568,26 @@ async function handleUrgentTimeline(tx: OutboxTransaction, event: OutboxEvent): 
 async function handleTelemedicine(tx: OutboxTransaction, event: OutboxEvent): Promise<void> {
   const caseId = recordId(event, "caseId");
   const [telemedCase] = await tx.select().from(telemedCases).where(eq(telemedCases.id, caseId)).limit(1);
-  const householdId = telemedCase?.householdId ?? event.householdId ?? payloadString(event, "householdId");
-  if (!householdId) throw new Error("OUTBOX_TELEMEDICINE_HOUSEHOLD_MISSING");
-  const household = await requireHousehold(tx, householdId);
+  if (!telemedCase) throw new Error("OUTBOX_TELEMEDICINE_CASE_NOT_FOUND");
+  if (event.householdId && event.householdId !== telemedCase.householdId) {
+    throw new Error("OUTBOX_TELEMEDICINE_HOUSEHOLD_MISMATCH");
+  }
+  if (!hasEventScope(event, telemedCase)) throw new Error("OUTBOX_TELEMEDICINE_SCOPE_MISMATCH");
+  const household = await requireHousehold(tx, telemedCase.householdId);
+  const adviceReceived = event.eventType === "TelemedicineAdviceReceived";
   await addFeedback(tx, event, household, {
-    titleKey: "telemedicine.packet_sent.title",
-    detailKey: "telemedicine.packet_sent.detail",
-    title: "Telemedicine packet queued",
-    detail: "The store-and-forward case packet is awaiting clinical review.",
-    severity: "attention",
-    payload: { caseId, memberId: telemedCase?.memberId ?? payloadString(event, "memberId") ?? null },
+    titleKey: adviceReceived ? "telemedicine.advice_received.title" : "telemedicine.packet_sent.title",
+    detailKey: adviceReceived ? "telemedicine.advice_received.detail" : "telemedicine.packet_sent.detail",
+    title: adviceReceived ? "Telemedicine advice received" : "Telemedicine packet queued",
+    detail: adviceReceived
+      ? "A doctor's advice is available on the case packet and household timeline."
+      : "The store-and-forward case packet is awaiting clinical review.",
+    severity: adviceReceived ? "ok" : "attention",
+    payload: {
+      caseId,
+      memberId: telemedCase.memberId,
+      messageId: payloadString(event, "messageId") ?? null,
+    },
   });
 }
 

@@ -160,6 +160,37 @@ export interface HouseholdDetailResponse {
   pendingEvents: number;
 }
 
+export type TelemedicineCaseStatus = "awaiting_doctor" | "advice_received" | "closed";
+
+export interface TelemedicineMessageDto {
+  id: string;
+  body: string;
+  senderName: string;
+  createdAt: string;
+}
+
+export interface TelemedicineCaseDto {
+  id: string;
+  householdId: string;
+  memberId: string;
+  patientName: string;
+  householdHeadName: string;
+  village: string;
+  facilityName: string;
+  chiefComplaint: string;
+  vitals: string;
+  callbackRequested: boolean;
+  status: TelemedicineCaseStatus;
+  createdAt: string;
+  updatedAt: string;
+  messages: TelemedicineMessageDto[];
+}
+
+export interface TelemedicineCaseListResponse {
+  items: TelemedicineCaseDto[];
+  nextCursor: string | null;
+}
+
 export interface DashboardMetrics {
   households: number;
   members: number;

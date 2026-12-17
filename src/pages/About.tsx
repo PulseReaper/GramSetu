@@ -13,7 +13,7 @@ const architectureStages = [
 const differentiators = [
   ['One connected household record', 'Ten service areas write to the same family and member records. Events create links automatically instead of ten parallel village registers.'],
   ['Offline first for field work', 'ASHA workflows use an installable PWA, an on-device outbox and explicit sync states. Medical conflicts require review in the production design.'],
-  ['Store-and-forward telemedicine', 'Vitals, photos and voice notes form an asynchronous case packet; a doctor can reply without a live video call.'],
+  ['Store-and-forward telemedicine', 'Symptoms, callback preferences and recorded vitals form an asynchronous case packet; a facility doctor can reply without a live video call. Photo and audio upload is not yet enabled.'],
   ['A disaster list that builds itself', 'Pregnancy, disability, age and nutrition risks flow into the vulnerable-person register automatically.'],
   ['Water alerts with exact recipients', 'Source-to-household links turn one failed test into targeted in-app alerts and timeline entries with an auditable event chain.'],
   ['Family maternal reminders', 'ANC reminders include a family contact as well as the pregnant woman, visible directly in her record.'],

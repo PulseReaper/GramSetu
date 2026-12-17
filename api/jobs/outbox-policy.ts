@@ -38,6 +38,7 @@ const ROUTES: Readonly<Record<string, readonly OutboxHandler[]>> = {
   ],
   ScreeningUrgent: [OUTBOX_HANDLERS.urgentReferral, OUTBOX_HANDLERS.urgentTimeline],
   TelemedicinePacketSent: [OUTBOX_HANDLERS.telemedicineFeedback],
+  TelemedicineAdviceReceived: [OUTBOX_HANDLERS.telemedicineFeedback],
   ComplaintFiled: [OUTBOX_HANDLERS.complaintFeedback],
   SupportTicketCreated: [OUTBOX_HANDLERS.supportFeedback],
 };

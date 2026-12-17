@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import app from "../../api/boot";
 import { getDb } from "../../api/queries/connection";
 import { DEMO_PASSWORD } from "../../db/seed-auth";
-import { auditLogs, householdMembers, households, householdWaterSources, outbox, waterSources } from "../../db/schema";
+import { auditLogs, householdMembers, households, householdWaterSources, outbox, telemedCases, waterSources } from "../../db/schema";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Each test asserts the relevant API payload fields.
 type Json = Record<string, any>;
@@ -95,7 +95,8 @@ describe.sequential("Step 3 household and dashboard APIs", () => {
     expect(created.members).toHaveLength(1);
     expect(created.members[0].age).toBeGreaterThanOrEqual(18);
     expect(created.waterSources).toHaveLength(1);
-    expect(created.pendingEvents).toBe(1);
+    expect(created.pendingEvents).toBe(0);
+    expect(created.events.some((event: Json) => event.type === "HouseholdRegistered" && event.outboxStatus === "processed")).toBe(true);
 
     const db = getDb();
     const householdId = created.household.id;
@@ -160,7 +161,8 @@ describe.sequential("Step 3 household and dashboard APIs", () => {
   it("returns doctor, teacher, facility, and school scoped data without household access", async () => {
     const doctor = await json(await api("/api/dashboard", { cookie: await login("doctor@gramsetu.example") }));
     expect(doctor.scope.level).toBe("facility");
-    expect(doctor.metrics.telemedCases).toBe(0);
+    const [doctorCaseTotal] = await getDb().select({ value: count() }).from(telemedCases).where(eq(telemedCases.facilityId, doctor.scope.code));
+    expect(doctor.metrics.telemedCases).toBe(doctorCaseTotal.value);
     const teacher = await json(await api("/api/dashboard", { cookie: await login("teacher@gramsetu.example") }));
     expect(teacher.scope.level).toBe("school");
     expect(teacher.metrics.students).toBe(0);

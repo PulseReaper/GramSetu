@@ -423,6 +423,7 @@ export const telemedCases = mysqlTable(
     facilityId: varchar("facility_id", { length: 36 }).notNull().references(() => facilities.id),
     chiefComplaint: text("chief_complaint").notNull(),
     vitalsJson: json("vitals_json").$type<Record<string, string>>().notNull(),
+    callbackRequested: boolean("callback_requested").notNull().default(false),
     status: mysqlEnum("status", ["awaiting_doctor", "advice_received", "closed"]).notNull().default("awaiting_doctor"),
     createdBy: varchar("created_by", { length: 36 }).notNull(),
     assignedDoctorId: varchar("assigned_doctor_id", { length: 36 }),
@@ -440,6 +441,7 @@ export const telemedMessages = mysqlTable("telemed_messages", {
   senderUserId: varchar("sender_user_id", { length: 36 }).notNull().references(() => users.id),
   body: text("body").notNull(),
   prescriptionFileId: varchar("prescription_file_id", { length: 36 }),
+  idempotencyKey: varchar("idempotency_key", { length: 100 }).unique(),
   ...scope(),
   createdAt: createdAt(),
 });

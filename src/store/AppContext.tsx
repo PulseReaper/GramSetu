@@ -21,7 +21,6 @@ import type {
   PregnancyRecord,
   Role,
   SupportTicket,
-  TelemedicineCase,
   WaterReadings,
 } from '../types'
 
@@ -46,8 +45,6 @@ interface AppContextValue {
   registerPregnancy: (householdId: string, memberId: string, record: PregnancyRecord) => void
   recordNutrition: (householdId: string, memberId: string, record: NutritionRecord) => void
   recordWaterTest: (sourceId: string, readings: WaterReadings) => void
-  addTelemedicineCase: (input: Omit<TelemedicineCase, 'id' | 'createdAt' | 'status'>) => void
-  replyTelemedicineCase: (caseId: string, reply: string) => void
   addComplaint: (input: Pick<Complaint, 'category' | 'description' | 'village' | 'householdId' | 'photoName'>) => void
   resolveComplaint: (complaintId: string, resolutionPhotoName?: string) => void
   addSupportTicket: (input: NewTicketInput) => void
@@ -225,33 +222,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setData((current) => applyWaterTest(current, sourceId, readings))
   }, [])
 
-  const addTelemedicineCase = useCallback((input: Omit<TelemedicineCase, 'id' | 'createdAt' | 'status'>) => {
-    const id = makeId('case')
-    setData((current) => {
-      const item: TelemedicineCase = { ...input, id, createdAt: new Date().toISOString(), status: 'Awaiting doctor' }
-      const next = { ...current, telemedicineCases: [item, ...current.telemedicineCases] }
-      return appendEvent(next, {
-        householdId: input.householdId,
-        type: 'TelemedicinePacketSent',
-        module: 'telemed',
-        title: 'Store-and-forward case packet queued',
-        detail: `${input.chiefComplaint} · Vitals: ${input.vitals}. Doctor can respond without a live call.`,
-        severity: 'attention',
-        linkedRecordIds: [id],
-      })
-    })
-  }, [])
-
-  const replyTelemedicineCase = useCallback((caseId: string, reply: string) => {
-    setData((current) => ({
-      ...current,
-      telemedicineCases: current.telemedicineCases.map((item) =>
-        item.id === caseId ? { ...item, status: 'Advice received', doctorReply: reply } : item,
-      ),
-      audit: [auditFor('Dr. Ananya Mohanty', 'Telemedicine reply', caseId), ...current.audit],
-    }))
-  }, [])
-
   const addComplaint = useCallback((input: Pick<Complaint, 'category' | 'description' | 'village' | 'householdId' | 'photoName'>) => {
     const id = makeId('complaint')
     setData((current) => {
@@ -338,8 +308,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     registerPregnancy,
     recordNutrition,
     recordWaterTest,
-    addTelemedicineCase,
-    replyTelemedicineCase,
     addComplaint,
     resolveComplaint,
     addSupportTicket,
@@ -349,7 +317,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     data, account, activeRole, language, effectiveOnline, demoOffline,
     setLanguage, setDemoOffline, syncNow, publishEvent,
     registerPregnancy, recordNutrition, recordWaterTest,
-    addTelemedicineCase, replyTelemedicineCase, addComplaint, resolveComplaint,
+    addComplaint, resolveComplaint,
     addSupportTicket, resolveTicket, markAlertRead,
   ])
 

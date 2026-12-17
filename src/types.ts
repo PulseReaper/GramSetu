@@ -141,18 +141,6 @@ export interface OutboxItem {
   createdAt: string
 }
 
-export interface TelemedicineCase {
-  id: string
-  householdId: string
-  memberId: string
-  chiefComplaint: string
-  vitals: string
-  status: 'Queued offline' | 'Awaiting doctor' | 'Advice received'
-  createdAt: string
-  attachmentNames: string[]
-  doctorReply?: string
-}
-
 export interface Complaint {
   id: string
   householdId?: string
@@ -199,7 +187,6 @@ export interface AppData {
   events: TimelineEvent[]
   alerts: AlertItem[]
   outbox: OutboxItem[]
-  telemedicineCases: TelemedicineCase[]
   complaints: Complaint[]
   tickets: SupportTicket[]
   audit: AuditEntry[]
