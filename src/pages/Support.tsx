@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { CircleHelp, ExternalLink, MessageSquarePlus, Phone, Search } from 'lucide-react'
 import { toast } from 'sonner'
+import { useSearchParams } from 'react-router'
 import { Button, Field, PageHeader, Panel, PanelHeader, RiskBadge } from '../components/ui'
 import { useApp } from '../store/AppContext'
 
@@ -14,15 +15,20 @@ const helpArticles = [
 
 export default function Support() {
   const { data, addSupportTicket, resolveTicket, activeRole } = useApp()
+  const [searchParams] = useSearchParams()
+  const sourcePage = searchParams.get('page')?.trim() || '/support'
   const [category, setCategory] = useState('Field workflow')
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(() => {
+    const question = searchParams.get('question')?.trim()
+    return question ? `Help question: ${question}\n\nWhat happened, and what did you expect? ` : ''
+  })
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (description.trim().length < 12) { setError('Please provide at least 12 characters.'); return }
-    addSupportTicket({ category, description: description.trim(), page: '/support' })
+    addSupportTicket({ category, description: description.trim(), page: sourcePage })
     setDescription('')
     setError('')
     toast.success('Support ticket added to the queue.')

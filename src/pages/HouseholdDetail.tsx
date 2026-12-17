@@ -4,17 +4,20 @@ import { Button, DefinitionList, EmptyState, PageHeader, Panel, PanelHeader, Ris
 import { calculateGaWeeks } from '../lib/health'
 import { ApiError, errorMessage } from '../lib/api'
 import { useHousehold } from '../modules/households/api'
+import { homeForUser, useSession } from '../modules/auth/session'
 import type { HouseholdMemberDto } from '@contracts/api'
 
 export default function HouseholdDetail() {
   const { householdId } = useParams<{ householdId: string }>()
   const navigate = useNavigate()
+  const { user } = useSession()
+  const home = homeForUser(user)
   const query = useHousehold(householdId)
 
   if (query.isLoading) return <div className="page"><div className="page-loader" aria-label="Loading household"><span /><span /><span /></div></div>
   if (query.error || !query.data) {
     const status = query.error instanceof ApiError ? query.error.status : 0
-    return <div className="page"><EmptyState title={status === 403 ? 'No access to this household' : status === 404 ? 'Household record not found' : 'Household could not be loaded'} description={status === 403 ? 'Your role, assignment, or household link does not include this record.' : errorMessage(query.error)} actionLabel={status === 403 || status === 404 ? 'Back to household register' : 'Retry'} onAction={() => status === 403 || status === 404 ? navigate('/households') : query.refetch()} /></div>
+    return <div className="page"><EmptyState title={status === 403 ? 'No access to this household' : status === 404 ? 'Household record not found' : 'Household could not be loaded'} description={status === 403 ? 'Your role, assignment, or household link does not include this record.' : errorMessage(query.error)} actionLabel={status === 403 || status === 404 ? 'Back to my workspace' : 'Retry'} onAction={() => status === 403 || status === 404 ? navigate(home) : query.refetch()} /></div>
   }
 
   const { household, members, waterSources, telemedicineCases, events, pendingEvents } = query.data
@@ -23,7 +26,7 @@ export default function HouseholdDetail() {
 
   return (
     <div className="page household-detail-page">
-      <button className="back-link" onClick={() => navigate('/households')}><ArrowLeft size={16} />Household register</button>
+      <button className="back-link" onClick={() => navigate(home)}><ArrowLeft size={16} />{user?.role === 'citizen' ? 'My workspace' : 'Household register'}</button>
       <PageHeader eyebrow={`${household.code} · REAL LGD LOCATION`} title={household.headName} description={`${household.location.village} village · ${household.location.gp} GP · ${household.location.block} block · ${household.location.district}, Odisha`} actions={<Button variant="secondary" onClick={() => window.print()}><Printer size={16} />Print summary</Button>} />
       <div className="record-status-line"><span><span className={highRisk ? 'live-dot urgent' : 'live-dot'} />{highRisk ? 'Active priority follow-up' : 'Shared record up to date'}</span><span>{members.length} members</span><span>{events.length} timeline events</span><span>{pendingEvents} events awaiting processing</span><span>Updated {new Date(household.updatedAt).toLocaleString('en-IN')}</span></div>
 

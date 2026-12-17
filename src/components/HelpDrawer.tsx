@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { Bot, ChevronLeft, ChevronRight, CircleHelp, Phone, Search, Send, X } from 'lucide-react'
 import { useApp } from '../store/AppContext'
 import { roleLabels } from '../data/accounts'
@@ -22,15 +22,16 @@ function answerFor(query: string): { text: string; confident: boolean } {
   if (value.includes('offline') || value.includes('sync') || value.includes('network')) return { text: 'Reconnect before reading or submitting server records. The app never assumes an offline request succeeded. The persistent offline write queue is introduced with the offline synchronization module.', confident: true }
   if (value.includes('sos') || value.includes('emergency') || value.includes('safety')) return { text: 'For immediate danger call 112. In Women safety, Silent SOS records a demo alert for the trusted circle and SHG leader. Quick exit replaces the app with a neutral screen.', confident: true }
   if (value.includes('doctor') || value.includes('telemedicine')) return { text: 'Create a case packet in Telemedicine with vitals and attachments. A doctor signs in with doctor@gramsetu.example and replies from the same case queue; no live video is required.', confident: true }
-  return { text: 'I am not confident enough to answer that from the offline help pack. I can create a human support handoff with this page and your question attached.', confident: false }
+  return { text: 'I am not confident enough to answer that from the offline help pack. You can prepare a support request with this page and your question attached, then review it before submitting.', confident: false }
 }
 
 export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { activeRole, language } = useApp()
   const location = useLocation()
+  const navigate = useNavigate()
   const [tab, setTab] = useState<HelpTab>('steps')
   const [query, setQuery] = useState('')
-  const [messages, setMessages] = useState<Array<{ from: 'user' | 'assistant'; text: string }>>([])
+  const [messages, setMessages] = useState<Array<{ from: 'user' | 'assistant'; text: string; handoff?: boolean }>>([])
   const [faqQuery, setFaqQuery] = useState('')
   const [tourStep, setTourStep] = useState(0)
   const drawerRef = useRef<HTMLElement>(null)
@@ -92,8 +93,18 @@ export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => vo
     const clean = query.trim()
     if (!clean) return
     const answer = answerFor(clean)
-    setMessages((current) => [...current, { from: 'user', text: clean }, { from: 'assistant', text: answer.text }])
+    setMessages((current) => [...current, { from: 'user', text: clean }, { from: 'assistant', text: answer.text, handoff: !answer.confident }])
     setQuery('')
+  }
+
+  const prepareSupportRequest = () => {
+    const question = [...messages].reverse().find((message) => message.from === 'user')?.text.trim()
+    if (!question) return
+    onClose()
+    navigate({
+      pathname: '/support',
+      search: new URLSearchParams({ question, page: location.pathname }).toString(),
+    })
   }
 
   const filteredFaqs = faqs.filter((item) =>
@@ -125,12 +136,12 @@ export function HelpDrawer({ open, onClose }: { open: boolean; onClose: () => vo
           ) : null}
           {tab === 'assistant' ? (
             <div className="assistant-panel">
-              <div className="assistant-note"><Bot size={18} /><p>Answers use the built-in help docs. Low-confidence questions are handed to a human. No personal health data is sent to an external AI provider.</p></div>
+              <div className="assistant-note"><Bot size={18} /><p>Answers use the built-in help docs. Low-confidence questions can be prepared as a support request for your review. No personal health data is sent to an external AI provider.</p></div>
               <div className="chat-log" aria-live="polite">
                 {!messages.length ? <div className="chat-empty"><Bot size={28} /><h3>Ask about your work</h3><p>Try “How does a water alert reach a household?”</p></div> : null}
                 {messages.map((message, index) => <div key={`${message.from}-${index}`} className={cx('chat-message', message.from)}>{message.text}</div>)}
               </div>
-              {messages.length && messages.at(-1)?.text.includes('not confident') ? <Button variant="secondary" size="sm" onClick={() => setTab('faq')}>Browse the FAQ instead</Button> : null}
+              {messages.at(-1)?.handoff ? <Button variant="secondary" size="sm" onClick={prepareSupportRequest}>Prepare support request</Button> : null}
               <form className="chat-input" onSubmit={sendMessage}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Type your question…" aria-label="Help assistant question" /><Button type="submit" aria-label="Send question"><Send size={17} /></Button></form>
             </div>
           ) : null}

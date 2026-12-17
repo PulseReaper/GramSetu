@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { ArrowRight, CheckCircle2, DatabaseZap, Languages, Network, ShieldCheck, Smartphone, Workflow } from 'lucide-react'
 import { PageHeader, Panel, PanelHeader } from '../components/ui'
+import { homeForUser, useSession } from '../modules/auth/session'
 
 const architectureStages = [
   { title: 'PWA client', subtitle: 'Odia-first field experience', items: ['Role-based screens', 'Offline outbox and sync states', 'Service-worker app shell'] },
@@ -23,8 +24,9 @@ const differentiators = [
 ]
 
 export default function About() {
+  const { user } = useSession()
   return <div className="page about-page">
-    <PageHeader eyebrow="KIIT 4TH HACKATHON 2027 · TRACK 1" title="One village platform. Not ten disconnected tools." description="GramSetu connects Healthy & Empowered Villages through a shared household record, typed events and offline-first field work—designed for Odisha and the Viksit Bharat 2047 context." actions={<Link className="button button-primary" to="/dashboard">Open state dashboard<ArrowRight size={16} /></Link>} />
+    <PageHeader eyebrow="KIIT 4TH HACKATHON 2027 · TRACK 1" title="One village platform. Not ten disconnected tools." description="GramSetu connects Healthy & Empowered Villages through a shared household record, typed events and offline-first field work—designed for Odisha and the Viksit Bharat 2047 context." actions={<Link className="button button-primary" to={homeForUser(user)}>Open my workspace<ArrowRight size={16} /></Link>} />
     <div className="about-proof-strip"><div><Network size={22} /><strong>10 modules</strong><span>one household record</span></div><div><Smartphone size={22} /><strong>Offline first</strong><span>local outbox + PWA</span></div><div><Languages size={22} /><strong>27 language options</strong><span>Odia default · voice</span></div><div><ShieldCheck size={22} /><strong>Explainable</strong><span>risk reasons always visible</span></div></div>
     <div className="about-layout">
       <Panel flush><PanelHeader title="Why GramSetu is different" description="A judge’s guide to the product decisions" /><div className="differentiator-list">{differentiators.map(([title, detail], index) => <article key={title}><span>{String(index + 1).padStart(2, '0')}</span><div><h3>{title}</h3><p>{detail}</p></div></article>)}</div></Panel>

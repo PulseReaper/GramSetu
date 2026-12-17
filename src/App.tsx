@@ -20,6 +20,7 @@ const Integrations = lazy(() => import('./pages/Integrations'))
 const Scale = lazy(() => import('./pages/Scale'))
 const Quiet = lazy(() => import('./pages/Quiet'))
 const About = lazy(() => import('./pages/About'))
+const Support = lazy(() => import('./pages/Support'))
 const ModulePage = lazy(() => import('./pages/ModulePage'))
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -87,6 +88,7 @@ export default function App() {
       <Route path="/approvals" element={<ApprovalGuard />} />
       <Route path="/admin" element={<RoleGuard roles={['super_admin']}><Admin /></RoleGuard>} />
       <Route path="/about" element={<About />} />
+      <Route path="/support" element={<Support />} />
       <Route path="/integrations" element={<ProgrammeGuard><Integrations /></ProgrammeGuard>} />
       <Route path="/scale" element={<ProgrammeGuard><Scale /></ProgrammeGuard>} />
     </Route>

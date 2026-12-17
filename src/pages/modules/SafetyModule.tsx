@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { EyeOff, HandCoins, Phone, ShieldAlert, Siren, X } from 'lucide-react'
+import { EyeOff, HandCoins, Phone, ShieldAlert, Siren } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, Field, Modal, PageHeader, Panel, PanelHeader, RiskBadge } from '../../components/ui'
 import { useApp } from '../../store/AppContext'
@@ -42,10 +42,9 @@ export function SafetyModule() {
   const balance = ledger.reduce((sum, entry) => sum + (entry.kind === 'Loan issued' ? -entry.amount : entry.amount), 24500)
 
   return <div className="page safety-page">
-    <button className="quick-exit" onClick={() => navigate('/quiet')}><X size={18} />Quick exit</button>
     <PageHeader eyebrow="MODULE 09 · WOMEN SAFETY & SHG" title="Privacy-first safety & savings" description="Silent SOS, quick exit, anonymous reporting and an SHG ledger. Demo alerts are clearly marked and do not contact real people." />
     <div className="safety-grid">
-      <Panel flush className="sos-panel"><div className="sos-content"><EyeOff size={30} /><span className="eyebrow">DISCREET MODE</span><h2>Need help without drawing attention?</h2><p>Silent SOS queues a demo alert for your trusted circle and SHG leader. The screen gives no audible alarm.</p><Button variant="danger" onClick={() => setSosOpen(true)}><Siren size={18} />Silent SOS</Button><button className="quiet-link" onClick={() => navigate('/quiet')}>Leave this screen now</button></div></Panel>
+      <Panel flush className="sos-panel"><div className="sos-content"><EyeOff size={30} /><span className="eyebrow">DISCREET MODE</span><h2>Need help without drawing attention?</h2><p>Silent SOS queues a demo alert for your trusted circle and SHG leader. The screen gives no audible alarm.</p><Button variant="danger" onClick={() => setSosOpen(true)}><Siren size={18} />Silent SOS</Button><button className="quiet-link" onClick={() => navigate('/quiet', { replace: true })}>Leave this screen now</button></div></Panel>
       <Panel flush><PanelHeader title="One-tap helplines" description="Calls open your device dialler" /><div className="helpline-list"><a href="tel:112"><strong>112</strong><span>Emergency response</span><Phone size={18} /></a><a href="tel:181"><strong>181</strong><span>Women helpline</span><Phone size={18} /></a><a href="tel:1098"><strong>1098</strong><span>Child helpline</span><Phone size={18} /></a><a href="tel:108"><strong>108</strong><span>Ambulance</span><Phone size={18} /></a></div></Panel>
       <Panel flush><PanelHeader title="Anonymous incident report" description="No identity, household or precise location is attached" />{incidentSent ? <div className="success-state"><ShieldAlert size={26} /><h3>Confidential report queued</h3><p>The demo event contains no identifying fields. In a rollout, access would be restricted to authorised responders.</p><Button variant="secondary" onClick={() => setIncidentSent(false)}>Submit another</Button></div> : <form className="padded-form" onSubmit={submitIncident}><Field label="What would you like to report?" hint="Do not include names or identifying details"><textarea rows={5} value={incident} onChange={(event) => setIncident(event.target.value)} placeholder="Describe the incident, general area and immediate support needed" required minLength={12} /></Field><Button type="submit" disabled={incident.trim().length < 12}>Queue anonymous report</Button></form>}</Panel>
     </div>
