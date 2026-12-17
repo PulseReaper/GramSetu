@@ -169,15 +169,20 @@ export async function passwordLogin(input: { email: string; password: string; re
 }> {
   const email = normalizeEmail(input.email);
   const ip = requestIp(input.req);
-  await enforceRateLimit("auth.password_login", [
+  const buckets = [
     { kind: "identifier", value: email, limit: 10, windowMs: 15 * 60_000 },
     { kind: "ip", value: ip, limit: 40, windowMs: 15 * 60_000 },
-  ]);
+  ] as const;
+  await assertRateLimitNotBlocked("auth.password_login", [...buckets]);
   const [row] = await getDb().select().from(users).where(eq(users.email, email)).limit(1);
-  if (!verifyPassword(input.password, row?.passwordHash ?? dummyPasswordHash)) throw new HttpError(401, "INVALID_LOGIN");
+  if (!verifyPassword(input.password, row?.passwordHash ?? dummyPasswordHash)) {
+    await enforceRateLimit("auth.password_login", [...buckets]);
+    throw new HttpError(401, "INVALID_LOGIN");
+  }
   if (row.status !== "active") throw new HttpError(403, "ACCOUNT_NOT_ACTIVE");
   const user = await loadAuthUser(row.id);
   if (!user) throw new HttpError(401, "INVALID_LOGIN");
+  await resetRateLimit("auth.password_login", [...buckets]);
   const session = await createSession(user, input.req, "password");
   return { user, cookie: session.cookie, expiresAt: session.expiresAt };
 }
