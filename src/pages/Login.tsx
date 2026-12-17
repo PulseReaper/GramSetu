@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { ArrowRight, CheckCircle2, Languages, Network, ShieldCheck, UserRound } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Languages, Network, ShieldCheck, UserRound, WifiOff } from 'lucide-react'
 import { Button, Field, SegmentedControl } from '../components/ui'
 import { LocationPicker, type LocationSelection } from '../components/location/LocationPicker'
 import { roleLabels } from '../data/accounts'
@@ -135,22 +135,40 @@ export default function Login() {
   }
 
   return <div className="login-page">
-    <header className="login-header"><Link to="/login" className="brand"><Network size={27} /><span><strong>GramSetu</strong><small>ଗ୍ରାମସେତୁ · Odisha</small></span></Link><div className="login-header-note"><ShieldCheck size={16} />KIIT 4th Hackathon 2027 · Track 1</div></header>
+    <header className="login-header">
+      <Link to="/login" className="brand" aria-label="GramSetu sign in"><Network size={27} /><span><strong>GramSetu</strong><small>ଗ୍ରାମସେତୁ · Odisha</small></span></Link>
+      <div className="login-header-actions">
+        <span className="login-header-note"><ShieldCheck size={16} />Secure, role-scoped access</span>
+        <label className="login-language"><Languages size={18} /><span className="sr-only">{translate(language, 'language')}</span><select value={language} onChange={(event) => setLanguage(event.target.value as LanguageCode)} aria-label="Choose another language">{languageOptions.map((option) => <option key={option.code} value={option.code}>{option.nativeName} · {option.englishName}</option>)}</select></label>
+      </div>
+    </header>
     <main className="login-main">
-      <section className="login-story"><span className="eyebrow">VIKSIT BHARAT 2047 · HEALTHY & EMPOWERED VILLAGES</span><h1>Every village record.<br />One connected platform.</h1><p>Health, water, nutrition, safety and disaster readiness linked through one household record—built for ASHA field workflows and Odisha-scale administration.</p><div className="login-proof"><div><strong>30</strong><span>LGD districts</span></div><div><strong>5</strong><span>seeded district pilots</span></div><div><strong>10</strong><span>linked service modules</span></div></div><div className="login-event-demo"><span>WATER TEST FAILED</span><i>→</i><span>SOURCE-LINKED HOUSEHOLDS</span><i>→</i><span>ALERT + TIMELINE</span></div></section>
-      <section className="login-card">
-        <div className="language-onboarding"><div><Languages size={20} /><span><strong>{translate(language, 'language')}</strong><small>Odia is the Odisha default · change anytime</small></span></div><div className="language-quick-grid">{languageOptions.slice(0, 6).map((option) => <button key={option.code} className={language === option.code ? 'active' : ''} onClick={() => setLanguage(option.code)}><strong>{option.nativeName}</strong><span>{option.englishName}</span></button>)}</div><select value={language} onChange={(event) => setLanguage(event.target.value as LanguageCode)} aria-label="Choose another language">{languageOptions.map((option) => <option key={option.code} value={option.code}>{option.nativeName} · {option.englishName}</option>)}</select></div>
-        <div className="login-mode-tabs"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError('') }}>Sign in</button><button className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setError('') }}>Create account</button></div>
+      <section className="login-story" aria-labelledby="login-story-title">
+        <div>
+          <span className="login-story-kicker">ODISHA · VILLAGE SERVICE WORKSPACE</span>
+          <h1 id="login-story-title">One careful record.<br /><em>Every next step clear.</em></h1>
+          <p>Household details, field follow-up and authorised review in one workspace designed around the realities of village service delivery.</p>
+        </div>
+        <div className="login-story-points">
+          <div><strong>From household to follow-up</strong><span>Keep related service work connected to the right record.</span></div>
+          <div><strong>Scoped by role and place</strong><span>Each account sees only the work its assignment permits.</span></div>
+        </div>
+        <div className="login-field-note"><WifiOff size={22} /><div><strong>When the signal drops</strong><p>New writes stay queued on the device. Nothing is presented as server-saved until the server acknowledges it.</p></div></div>
+      </section>
+
+      <section className="login-card" aria-labelledby="login-card-title">
+        <div className="login-card-heading"><span className="eyebrow">YOUR WORKSPACE</span><h2 id="login-card-title">{mode === 'login' ? 'Welcome back' : 'Request an account'}</h2><p>{mode === 'login' ? 'Sign in with your staff or citizen account.' : 'Create a citizen account or request staff approval.'}</p></div>
+        <div className="login-mode-tabs" role="group" aria-label="Account access"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError('') }} aria-pressed={mode === 'login'}>Sign in</button><button className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setError('') }} aria-pressed={mode === 'signup'}>Create account</button></div>
         {mode === 'signup' ? <SignUpForm /> : <>
           <SegmentedControl value={loginMethod} onChange={setLoginMethod} label="Sign-in method" options={[{ value: 'password', label: 'Password' }, { value: 'otp', label: 'Email / phone OTP' }]} />
           {loginMethod === 'password' ? <form onSubmit={signIn} className="stack-form"><Field label="Email"><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required /></Field><Field label="Password" error={error}><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></Field><Button type="submit" loading={busy}>Sign in<ArrowRight size={16} /></Button></form> : <div className="stack-form"><SegmentedControl value={channel} onChange={(value) => { setChannel(value); setIdentifier('') }} label="OTP channel" options={[{ value: 'email', label: 'Email' }, { value: 'phone', label: 'Phone' }]} /><Field label={channel === 'email' ? 'Registered email' : 'Registered mobile'}><input type={channel === 'email' ? 'email' : 'tel'} inputMode={channel === 'phone' ? 'numeric' : undefined} value={identifier} onChange={(event) => setIdentifier(channel === 'phone' ? event.target.value.replace(/\D/g, '').slice(0, 10) : event.target.value)} required /></Field>{identifier ? <OtpFlow key={`${channel}-${identifier}`} channel={channel} identifier={identifier} purpose="login" onVerified={(result) => navigate(homeForUser(result.user))} /> : null}</div>}
-          {demo.data ? <div className="demo-accounts"><div className="demo-accounts-title"><span>Demo accounts</span><small>Real server sessions · Khordha seed scope</small></div><div>{demo.data.accounts.map((account) => <button key={account.role} onClick={() => quickLogin(account.email)} disabled={Boolean(quickEmail)}><span className="demo-account-icon"><UserRound size={17} /></span><span><strong>{roleLabels[account.role]}</strong><small>{account.fullName} · {account.email}</small></span><ArrowRight size={15} /></button>)}</div><p>Shared judge password: <code>{demo.data.password}</code></p></div> : null}
-          {demo.isLoading ? <p className="muted">Loading judge accounts…</p> : null}
+          {demo.data ? <details className="demo-accounts"><summary><span>Judge & demo access</span><small>{demo.data.accounts.length} seeded roles</small></summary><div className="demo-account-list">{demo.data.accounts.map((account) => <button key={account.role} onClick={() => quickLogin(account.email)} disabled={Boolean(quickEmail)}><span className="demo-account-icon"><UserRound size={17} /></span><span><strong>{roleLabels[account.role]}</strong><small>{account.fullName} · {account.email}</small></span><ArrowRight size={15} /></button>)}</div><p>Shared judge password: <code>{demo.data.password}</code></p></details> : null}
+          {demo.isLoading ? <p className="muted">Checking whether demo access is available…</p> : null}
           {error && loginMethod === 'otp' ? <div className="form-error-banner">{error}</div> : null}
         </>}
       </section>
     </main>
-    <footer className="login-footer">Synthetic demonstration data · Not for clinical or operational use <Link to="/about">Architecture & demo boundaries</Link></footer>
+    <footer className="login-footer"><span>Demonstration environment · Synthetic records · Not for clinical or operational use</span><span>Privacy-aware by design</span></footer>
   </div>
 }
 

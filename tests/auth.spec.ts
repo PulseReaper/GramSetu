@@ -20,6 +20,7 @@ test.describe('Server authentication & role routes', () => {
   test('all eight one-click judge accounts can sign in and logout', async ({ page }) => {
     for (const { label, home } of ROLES) {
       await page.goto('/login')
+      await page.locator('.demo-accounts summary').click()
       await page.getByRole('button', { name: new RegExp(label, 'i') }).first().click()
       await expect(page).toHaveURL(home)
       await expect(page.getByRole('navigation')).toBeVisible()

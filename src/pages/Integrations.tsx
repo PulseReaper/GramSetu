@@ -1,32 +1,88 @@
-import { useState } from 'react'
-import { CheckCircle2, CloudCog, Link2, LoaderCircle, LockKeyhole, Network, Play, ServerCog } from 'lucide-react'
-import { Button, PageHeader, Panel, PanelHeader, RiskBadge } from '../components/ui'
+import { Database, KeyRound, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react'
+import { PageHeader, Panel, PanelHeader } from '../components/ui'
 
-const integrations = [
-  { id: 'abha', name: 'ABHA health IDs', category: 'Health identity', endpoint: '/api/mock/abha/link', direction: 'Consent-based verify & link', production: 'ABDM-compliant consent artefact, encrypted identifier mapping and explicit unlink workflow.' },
-  { id: 'bsky', name: 'Biju Swasthya Kalyan Yojana', category: 'Health scheme', endpoint: '/api/mock/bsky/eligibility', direction: 'Eligibility check', production: 'Authorised eligibility query with purpose-limited audit; no card data stored in the browser.' },
-  { id: 'shakti', name: 'Mission Shakti SHGs', category: 'Livelihoods', endpoint: '/api/mock/mission-shakti/shg', direction: 'SHG profile & cohort sync', production: 'Federated SHG profile, credential verification and programme officer approval.' },
-  { id: 'subhadra', name: 'Subhadra Yojana', category: 'Women entitlement', endpoint: '/api/mock/subhadra/status', direction: 'Application status', production: 'Status-only adapter with consent and source timestamp; no eligibility inference by AI.' },
-  { id: 'jjm', name: 'Jal Jeevan Mission', category: 'Water', endpoint: '/api/mock/jjm/source-test', direction: 'Source registry & test exchange', production: 'LGD-aligned source identifiers, laboratory confirmation and reconciled retest results.' },
-  { id: 'osdma', name: 'OSDMA alerts', category: 'Disaster', endpoint: '/api/mock/osdma/broadcast', direction: 'Official alert ingest & approved broadcast', production: 'Signed feed ingestion, geofenced targeting and role-restricted outbound approval.' },
-  { id: 'sms', name: 'SMS / IVR gateways', category: 'Notifications', endpoint: '/api/mock/notify/send', direction: 'Translated SMS & voice delivery', production: 'DLT templates, receiver-language selection, delivery receipts and retry/dead-letter queues.' },
+const connections = [
+  {
+    name: 'ABHA health IDs',
+    category: 'Health identity',
+    purpose: 'Consent-based verification, linking and explicit unlinking.',
+    requirement: 'Requires authorised ABDM access, approved consent artefacts and an identifier-protection review.',
+  },
+  {
+    name: 'Biju Swasthya Kalyan Yojana',
+    category: 'Health scheme',
+    purpose: 'Authorised eligibility queries with a purpose-limited audit trail.',
+    requirement: 'Requires programme approval and a documented interface. No eligibility result is inferred locally.',
+  },
+  {
+    name: 'Mission Shakti SHGs',
+    category: 'Livelihoods',
+    purpose: 'Federated SHG profiles and officer-approved cohort updates.',
+    requirement: 'Requires credential verification, field ownership rules and a programme-approved data agreement.',
+  },
+  {
+    name: 'Subhadra Yojana',
+    category: 'Women entitlement',
+    purpose: 'Consent-based application status with a source timestamp.',
+    requirement: 'Requires an authorised status interface. GramSetu does not determine entitlement.',
+  },
+  {
+    name: 'Jal Jeevan Mission',
+    category: 'Water',
+    purpose: 'Source-registry exchange and laboratory-confirmed test reconciliation.',
+    requirement: 'Requires approved source identifiers and a laboratory data-sharing interface.',
+  },
+  {
+    name: 'OSDMA alerts',
+    category: 'Disaster readiness',
+    purpose: 'Verified alert intake and role-restricted local dissemination.',
+    requirement: 'Requires a signed official feed, geofencing rules and an outbound approval policy.',
+  },
+  {
+    name: 'SMS and voice gateways',
+    category: 'Notifications',
+    purpose: 'Receiver-language messages with delivery receipts and retry handling.',
+    requirement: 'Requires an approved provider, registered templates and a delivery-retention policy.',
+  },
+]
+
+const foundations = [
+  { icon: Database, title: 'Relational persistence', text: 'Scoped application records use the built-in MySQL database and Drizzle.' },
+  { icon: KeyRound, title: 'Server verification', text: 'Expiring email OTP challenges and secure server sessions protect account access.' },
+  { icon: RefreshCw, title: 'Offline continuity', text: 'Writes remain on the device until the server acknowledges them.' },
+  { icon: ShieldCheck, title: 'Auditable follow-up', text: 'Committed domain changes create durable events for authorised follow-up.' },
 ]
 
 export default function Integrations() {
-  const [status, setStatus] = useState<Record<string, 'idle' | 'testing' | 'passed'>>({})
+  return <div className="page programme-page">
+    <PageHeader eyebrow="INTEGRATION REGISTER" title="External connections, clearly accounted for" description="A connection is shown as active only after authorised credentials and a verified server adapter exist. This build does not exchange data with the programme systems listed below." />
 
-  const test = (id: string) => {
-    setStatus((current) => ({ ...current, [id]: 'testing' }))
-    window.setTimeout(() => setStatus((current) => ({ ...current, [id]: 'passed' })), 650)
-  }
+    <div className="integration-notice"><LockKeyhole size={20} /><div><strong>No live external programme connections</strong><p>There are no connection-test buttons because there is no remote service to test. Activating an adapter requires authorisation, security review and a verified data-sharing agreement.</p></div></div>
 
-  return <div className="page">
-    <PageHeader eyebrow="INTEGRATION-READY · CLEARLY LABELLED MOCKS" title="Government & notification adapters" description="Each mock documents a real rollout boundary. Test buttons validate the local demo contract only; they do not call external government systems." />
-    <div className="integration-notice"><LockKeyhole size={20} /><div><strong>No live external connections</strong><p>No credentials, personal identifiers or government payloads are present in this preview. Production activation requires authorised access, security review and data-sharing agreements.</p></div></div>
-    <div className="integration-grid">{integrations.map((item) => {
-      const state = status[item.id] ?? 'idle'
-      return <Panel key={item.id} flush><div className="integration-card"><div className="integration-top"><span className="integration-icon"><Link2 size={20} /></span><RiskBadge value="Mock" /></div><span className="eyebrow">{item.category}</span><h2>{item.name}</h2><p>{item.direction}</p><code>{item.endpoint}</code><div className="integration-production"><strong>Production connection</strong><p>{item.production}</p></div><Button variant="secondary" onClick={() => test(item.id)} disabled={state === 'testing'}>{state === 'testing' ? <LoaderCircle size={16} className="animate-spin" /> : state === 'passed' ? <CheckCircle2 size={16} /> : <Play size={16} />}{state === 'testing' ? 'Testing contract…' : state === 'passed' ? 'Mock contract passed' : 'Test mock contract'}</Button></div></Panel>
-    })}</div>
-    <div className="deployment-path"><Panel flush><PanelHeader title="Production deployment path" description="From hackathon demo to government cloud" /><div className="deployment-stages"><article><CloudCog size={22} /><span className="eyebrow">DEMO</span><h3>Managed services</h3><p>Next.js on Vercel-compatible hosting, Supabase Postgres/PostGIS and storage, FastAPI + worker on Railway or Render.</p></article><article><ServerCog size={22} /><span className="eyebrow">PILOT</span><h3>Controlled block rollout</h3><p>Signed government adapters, security review, measured sync reliability, ASHA training and clinical validation.</p></article><article><Network size={22} /><span className="eyebrow">STATE</span><h3>NIC MeghRaj / Odisha SDC</h3><p>Container platform, regional read replicas, horizontally scaled workers, central logs, traces, backups and disaster recovery.</p></article></div></Panel></div>
+    <Panel flush className="connection-panel">
+      <PanelHeader title="Connection register" description="Purpose and activation boundary for each planned government or notification interface" />
+      <ul className="connection-list">
+        {connections.map((item) => <li key={item.name} className="connection-row">
+          <div className="connection-name"><span>{item.category}</span><h2>{item.name}</h2></div>
+          <div className="connection-purpose"><p>{item.purpose}</p><small>{item.requirement}</small></div>
+          <div className="connection-status"><span aria-hidden="true" />Not connected</div>
+        </li>)}
+      </ul>
+    </Panel>
+
+    <section className="internal-foundations" aria-labelledby="foundations-title">
+      <div className="section-heading"><span className="eyebrow">INSIDE THIS APPLICATION</span><h2 id="foundations-title">The local foundation is separate from external access.</h2></div>
+      <div className="foundation-grid">{foundations.map(({ icon: Icon, title, text }) => <article key={title}><Icon size={20} /><h3>{title}</h3><p>{text}</p></article>)}</div>
+    </section>
+
+    <section className="activation-section" aria-labelledby="activation-title">
+      <div className="section-heading"><span className="eyebrow">ACTIVATION PATH</span><h2 id="activation-title">Four checks before any connection goes live.</h2></div>
+      <div className="activation-list">
+        <article><span>Authorise</span><p>Confirm the programme owner, permitted purpose, data fields and retention period in writing.</p></article>
+        <article><span>Connect</span><p>Keep credentials on the server and exchange only the minimum approved data.</p></article>
+        <article><span>Verify</span><p>Test scoped authorisation, failure handling, duplicate delivery and audit evidence in a controlled environment.</p></article>
+        <article><span>Roll out</span><p>Enable one bounded pilot, monitor real delivery outcomes and pause the adapter if its evidence is incomplete.</p></article>
+      </div>
+    </section>
   </div>
 }

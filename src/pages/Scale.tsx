@@ -1,42 +1,117 @@
 import { useMemo, useState } from 'react'
-import { Download, IndianRupee, MapPinned, TrendingUp, Users } from 'lucide-react'
+import { Download, IndianRupee } from 'lucide-react'
 import { Button, Field, PageHeader, Panel, PanelHeader } from '../components/ui'
-import { districts } from '../data/districts'
+
+type AssumptionKey = 'villages' | 'households' | 'workers' | 'setupRate' | 'operationsRate' | 'householdRate' | 'trainingRate'
+
+const exampleAssumptions: Record<AssumptionKey, number> = {
+  villages: 10,
+  households: 2000,
+  workers: 10,
+  setupRate: 85_000,
+  operationsRate: 24_000,
+  householdRate: 18,
+  trainingRate: 2_200,
+}
+
+const measurementPlan = [
+  { area: 'Offline reliability', indicator: 'Queued writes acknowledged after reconnection', source: 'Device queue and server acknowledgements', cadence: 'Baseline, then weekly during pilot' },
+  { area: 'Maternal continuity', indicator: 'Due ANC contacts completed within the approved window', source: 'ANC reminders and dated follow-up records', cadence: 'Monthly review' },
+  { area: 'Water follow-up', indicator: 'Unsafe screening results with a documented recheck', source: 'Water tests, source links and timeline events', cadence: 'Monthly review' },
+  { area: 'Referral completion', indicator: 'Urgent referrals closed with a facility outcome', source: 'Referral and facility records', cadence: 'Monthly review' },
+]
+
+function csvCell(value: string | number): string {
+  return `"${String(value).replaceAll('"', '""')}"`
+}
+
+function formatInr(value: number): string {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
+}
 
 export default function Scale() {
-  const [districtCode, setDistrictCode] = useState('362')
-  const district = districts.find((item) => item.code === districtCode) ?? districts[0]
-  const [villages, setVillages] = useState(120)
-  const [households, setHouseholds] = useState(24000)
-  const [asha, setAsha] = useState(120)
-  const estimates = useMemo(() => {
-    const setup = villages * 85000
-    const annual = villages * 24000 + households * 18
-    const training = asha * 2200
-    const totalYearOne = setup + annual + training
-    return { setup, annual, training, totalYearOne, perVillage: Math.round(totalYearOne / Math.max(1, villages)), perHousehold: Math.round(totalYearOne / Math.max(1, households)), followups: Math.round(households * 0.082), alerts: Math.round(households * 0.036), travelHours: Math.round(households * 0.011) }
-  }, [villages, households, asha])
+  const [planName, setPlanName] = useState('Block rollout')
+  const [assumptions, setAssumptions] = useState(exampleAssumptions)
 
-  const applyDistrict = (code: string) => {
-    setDistrictCode(code)
-    const next = districts.find((item) => item.code === code)
-    if (next) { setHouseholds(next.households); setVillages(Math.max(40, Math.round(next.households / 200))); setAsha(Math.max(30, Math.round(next.households / 200))) }
+  const costs = useMemo(() => {
+    const setup = assumptions.villages * assumptions.setupRate
+    const operations = assumptions.villages * assumptions.operationsRate + assumptions.households * assumptions.householdRate
+    const training = assumptions.workers * assumptions.trainingRate
+    return { setup, operations, training, total: setup + operations + training }
+  }, [assumptions])
+
+  const updateAssumption = (key: AssumptionKey, value: number) => {
+    setAssumptions((current) => ({ ...current, [key]: Number.isFinite(value) ? Math.max(0, value) : 0 }))
   }
 
   const exportEstimate = () => {
-    const rows = [['GramSetu estimate', 'Value'], ['District', district.name], ['Villages', villages], ['Households', households], ['ASHA workers', asha], ['Year-one setup INR', estimates.setup], ['Annual operations INR', estimates.annual], ['Training INR', estimates.training], ['Total year one INR', estimates.totalYearOne], ['Note', 'Planning estimates only; synthetic demo inputs']]
-    const url = URL.createObjectURL(new Blob([rows.map((row) => row.join(',')).join('\n')], { type: 'text/csv' }))
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `gramsetu-${district.name.toLowerCase()}-estimate.csv`; anchor.click(); URL.revokeObjectURL(url)
+    const rows: Array<Array<string | number>> = [
+      ['GramSetu planning worksheet', 'Value'],
+      ['Plan', planName],
+      ...Object.entries(assumptions).map(([key, value]) => [key, value]),
+      ['Setup INR', costs.setup],
+      ['Annual operations INR', costs.operations],
+      ['Training INR', costs.training],
+      ['Year-one planning total INR', costs.total],
+      ['Boundary', 'Arithmetic from editable example assumptions; not an approved budget, quotation or measured outcome'],
+    ]
+    const blob = new Blob([rows.map((row) => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `${planName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'gramsetu-rollout'}-planning.csv`
+    document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
-  return <div className="page">
-    <PageHeader eyebrow="SCALE & IMPACT · ESTIMATES ONLY" title="A rollout path built around evidence" description="Pilot one block, validate clinical and operational workflows, expand to one district, then scale statewide with shared infrastructure." actions={<Button variant="secondary" onClick={exportEstimate}><Download size={16} />Export estimate CSV</Button>} />
-    <div className="rollout-line"><article><span>01</span><div><h3>Pilot · 1 block</h3><p>8–12 weeks</p></div><ul><li>50–100 ASHA workers</li><li>Offline reliability and consent validation</li><li>Clinical review of every screening rule</li></ul></article><article><span>02</span><div><h3>Prove · 1 district</h3><p>6 months</p></div><ul><li>District command dashboard</li><li>Authorised scheme and water adapters</li><li>Independent security and accessibility audit</li></ul></article><article><span>03</span><div><h3>Scale · Odisha</h3><p>Phased districts</p></div><ul><li>30 LGD-coded districts</li><li>Regional language review</li><li>Horizontally scaled event workers</li></ul></article></div>
-    <div className="impact-layout">
-      <Panel flush><PanelHeader title="District impact calculator" description="Edit assumptions; synthetic district defaults are not official counts" /><div className="calculator-form"><Field label="District"><select value={districtCode} onChange={(event) => applyDistrict(event.target.value)}>{districts.map((item) => <option key={item.code} value={item.code}>{item.name} · LGD {item.code}</option>)}</select></Field><div className="form-grid three"><Field label="Villages"><input type="number" min="1" max="10000" value={villages} onChange={(event) => setVillages(Number(event.target.value))} /></Field><Field label="Households"><input type="number" min="1" max="10000000" value={households} onChange={(event) => setHouseholds(Number(event.target.value))} /></Field><Field label="ASHA workers"><input type="number" min="1" max="100000" value={asha} onChange={(event) => setAsha(Number(event.target.value))} /></Field></div><div className="assumption-box"><strong>Editable planning assumptions in code</strong><span>₹85,000 setup per village · ₹24,000 annual operations per village · ₹18 per household annually · ₹2,200 training per ASHA worker</span></div></div></Panel>
-      <Panel flush><PanelHeader title={`${district.name} · year-one estimate`} description="Not a budget sanction or cost quotation" /><div className="cost-total"><span>Estimated year-one cost</span><strong>₹{estimates.totalYearOne.toLocaleString('en-IN')}</strong><small>₹{estimates.perVillage.toLocaleString('en-IN')} per village · ₹{estimates.perHousehold.toLocaleString('en-IN')} per household</small></div><div className="cost-breakdown"><div><span>Setup</span><strong>₹{estimates.setup.toLocaleString('en-IN')}</strong></div><div><span>Annual operations</span><strong>₹{estimates.annual.toLocaleString('en-IN')}</strong></div><div><span>ASHA training</span><strong>₹{estimates.training.toLocaleString('en-IN')}</strong></div></div></Panel>
+  return <div className="page programme-page scale-page">
+    <PageHeader eyebrow="SCALE & MEASUREMENT" title="Plan carefully. Report only what is measured." description="Use the worksheet for scenario planning and the measurement framework for a future pilot. No health outcome, budget or coverage figure on this page is presented as an observed result." actions={<Button variant="secondary" onClick={exportEstimate}><Download size={16} />Export planning CSV</Button>} />
+
+    <section className="rollout-section" aria-labelledby="rollout-title">
+      <div className="section-heading"><span className="eyebrow">ROLLOUT GATES</span><h2 id="rollout-title">Expansion follows evidence, not a countdown.</h2></div>
+      <div className="rollout-line">
+        <article><span>Block pilot</span><h3>Make field use dependable</h3><p>Validate consent, offline acknowledgement, role scope and support workflows in daily use.</p></article>
+        <article><span>District validation</span><h3>Review the whole service</h3><p>Complete clinical, accessibility and security review with operating evidence from the pilot.</p></article>
+        <article><span>Phased expansion</span><h3>Repeat what can be operated</h3><p>Require reproducible training, migrations, backups, monitoring and service ownership before each new district.</p></article>
+      </div>
+    </section>
+
+    <div className="impact-layout planning-layout">
+      <Panel flush>
+        <PanelHeader title="Year-one planning worksheet" description="Replace every example assumption with an approved local value before using the arithmetic" />
+        <div className="calculator-form">
+          <Field label="Plan name"><input value={planName} maxLength={80} onChange={(event) => setPlanName(event.target.value)} /></Field>
+          <div className="form-grid three">
+            <Field label="Villages"><input type="number" min="0" max="10000" value={assumptions.villages} onChange={(event) => updateAssumption('villages', event.target.valueAsNumber)} /></Field>
+            <Field label="Households"><input type="number" min="0" max="10000000" value={assumptions.households} onChange={(event) => updateAssumption('households', event.target.valueAsNumber)} /></Field>
+            <Field label="Field workers"><input type="number" min="0" max="100000" value={assumptions.workers} onChange={(event) => updateAssumption('workers', event.target.valueAsNumber)} /></Field>
+          </div>
+          <div className="assumption-heading"><strong>Editable unit costs</strong><span>Example values only · INR</span></div>
+          <div className="form-grid two-costs">
+            <Field label="Setup per village"><input type="number" min="0" max="100000000" value={assumptions.setupRate} onChange={(event) => updateAssumption('setupRate', event.target.valueAsNumber)} /></Field>
+            <Field label="Annual operations per village"><input type="number" min="0" max="100000000" value={assumptions.operationsRate} onChange={(event) => updateAssumption('operationsRate', event.target.valueAsNumber)} /></Field>
+            <Field label="Annual operations per household"><input type="number" min="0" max="1000000" value={assumptions.householdRate} onChange={(event) => updateAssumption('householdRate', event.target.valueAsNumber)} /></Field>
+            <Field label="Training per worker"><input type="number" min="0" max="10000000" value={assumptions.trainingRate} onChange={(event) => updateAssumption('trainingRate', event.target.valueAsNumber)} /></Field>
+          </div>
+          <div className="assumption-box"><strong>No district defaults or synthetic population counts</strong><span>The total changes only through the assumptions you edit here.</span></div>
+        </div>
+      </Panel>
+
+      <Panel flush className="cost-panel">
+        <PanelHeader title={planName.trim() || 'Rollout scenario'} description="Year-one arithmetic · not a budget sanction" />
+        <div className="cost-total"><span>Planning total</span><output>{formatInr(costs.total)}</output><small>Setup + annual operations + training</small></div>
+        <div className="cost-breakdown"><div><span>Setup</span><strong>{formatInr(costs.setup)}</strong></div><div><span>Annual operations</span><strong>{formatInr(costs.operations)}</strong></div><div><span>Worker training</span><strong>{formatInr(costs.training)}</strong></div></div>
+        <div className="cost-boundary"><IndianRupee size={17} /><p>Hardware, connectivity, clinical governance, support and security costs must be itemised before procurement.</p></div>
+      </Panel>
     </div>
-    <div className="summary-cards four impact-cards"><div><Users size={20} /><span>Annual follow-ups coordinated</span><strong>{estimates.followups.toLocaleString('en-IN')}</strong><small>Projection at 8.2% of households</small></div><div><MapPinned size={20} /><span>Targeted alerts delivered</span><strong>{estimates.alerts.toLocaleString('en-IN')}</strong><small>Projection at 3.6% of households</small></div><div><TrendingUp size={20} /><span>Potential travel hours avoided</span><strong>{estimates.travelHours.toLocaleString('en-IN')}</strong><small>Projection at 1.1% of households</small></div><div><IndianRupee size={20} /><span>Cost per projected follow-up</span><strong>₹{Math.round(estimates.totalYearOne / Math.max(1, estimates.followups)).toLocaleString('en-IN')}</strong><small>Year-one estimate; not an impact claim</small></div></div>
-    <div className="data-notice"><TrendingUp size={16} /><span>All impact and cost figures on this page are planning estimates from editable assumptions. They are not measured outcomes, official budgets or evidence of causality.</span></div>
+
+    <section className="measurement-section" aria-labelledby="measurement-title">
+      <div className="section-heading"><span className="eyebrow">IMPACT MEASUREMENT PLAN</span><h2 id="measurement-title">Define the evidence before reporting the result.</h2><p>Each indicator needs a baseline, a measured value and a reviewable source. Those measured values are not available yet.</p></div>
+      <div className="table-scroll measurement-table-wrap"><table className="data-table measurement-table"><thead><tr><th>Area</th><th>Indicator</th><th>Evidence source</th><th>Review</th></tr></thead><tbody>{measurementPlan.map((item) => <tr key={item.area}><td><strong>{item.area}</strong></td><td>{item.indicator}</td><td>{item.source}</td><td>{item.cadence}</td></tr>)}</tbody></table></div>
+    </section>
+
+    <div className="data-notice"><span>No outcomes are reported on this page. Cost figures are calculations from editable assumptions; impact figures will be shown only after authorised field measurement.</span></div>
   </div>
 }

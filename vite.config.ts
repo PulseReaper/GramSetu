@@ -54,7 +54,13 @@ export default defineConfig(({ command }) => ({
     },
   ],
   server: { port: 3000 },
-  resolve: { alias: { '@': path.resolve(__dirname, './src') } },
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+      '@contracts': path.resolve(__dirname, './contracts'),
+      '@db': path.resolve(__dirname, './db'),
+    },
+  },
   build: {
     outDir: 'dist/public',
     rollupOptions: {

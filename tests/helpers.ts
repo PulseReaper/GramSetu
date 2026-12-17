@@ -27,6 +27,7 @@ export async function resetApp(page: Page) {
 
 export async function loginAsRole(page: Page, roleLabel: string) {
   await page.goto('/login')
+  await page.locator('.demo-accounts summary').click()
   await page.getByRole('button', { name: new RegExp(roleLabel, 'i') }).first().click()
   await expect(page).not.toHaveURL(/\/login/)
   await expect(page.locator('.profile-trigger')).toBeVisible()
