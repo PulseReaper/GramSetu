@@ -42,29 +42,52 @@
 
 ## Architecture
 
-```text
-React 18 + strict TypeScript + Vite
-  ├─ TanStack Query for server state and 10-second polling
-  ├─ Zustand for language, theme, and remaining local demo state
-  ├─ Dexie / IndexedDB for supported offline mutations
-  ├─ Recharts for live dashboard analysis
-  └─ Native service worker for the static application shell
-                    │ HTTPS / JSON
-                    ▼
-Hono on Node.js
-  ├─ Zod request and query validation
-  ├─ Server sessions and role/location authorization
-  ├─ Route-scoped body limits and scrubbed request logging
-  ├─ Transactional domain services
-  └─ Scheduled outbox, notification, OTP-cleanup, and rollup jobs
-                    │
-                    ▼
-Drizzle ORM + mysql2 → MySQL
-  ├─ Application records and official LGD locations
-  ├─ Encrypted selected contact fields
-  ├─ Idempotency keys and audit records
-  └─ Durable outbox events and household timelines
+```mermaid
+flowchart LR
+  subgraph CLIENT["CLIENT · INSTALLABLE PWA"]
+    direction TB
+    UI["React 18 + TypeScript<br/>Role-scoped screens · charts · themes"]
+    STATE["TanStack Query + Zustand<br/>Server state · language · preferences"]
+    OFFLINE["Dexie / IndexedDB<br/>Supported offline writes"]
+    PWA["Service worker<br/>Static application shell"]
+    UI --> STATE
+    UI --> OFFLINE
+    PWA -.-> UI
+  end
+
+  subgraph SERVER["SERVER · NODE.JS + HONO"]
+    direction TB
+    AUTH["Password + OTP sessions<br/>HttpOnly cookies"]
+    GUARD["Zod + authorization<br/>Role and LGD location scope"]
+    SERVICES["Transactional domain services<br/>Households · water · telemedicine · support"]
+    JOBS["Tracked background jobs<br/>Notifications · OTP cleanup · rollups"]
+    AUTH --> GUARD
+    GUARD --> SERVICES
+  end
+
+  subgraph DATA["DATA · MYSQL THROUGH DRIZZLE ORM"]
+    direction TB
+    RECORDS[("Application + official LGD records")]
+    SECURE[("Encrypted contact fields")]
+    AUDIT[("Audit + idempotency records")]
+    OUTBOX[("Durable outbox events")]
+    TIMELINE[("Household timelines")]
+    RECORDS --- SECURE
+    OUTBOX --> TIMELINE
+  end
+
+  ADAPTERS["Optional government adapters<br/>Authorization required · no active exchange"]
+
+  STATE ==>|"HTTPS · JSON<br/>10-second polling"| AUTH
+  OFFLINE -->|"Idempotent retry<br/>only until acknowledged"| GUARD
+  SERVICES -->|"Validated transactions"| RECORDS
+  SERVICES --> AUDIT
+  SERVICES --> OUTBOX
+  JOBS --> OUTBOX
+  SERVICES -.->|"Activation required"| ADAPTERS
 ```
+
+Solid arrows show implemented application flows. Dotted arrows indicate the static-shell relationship or optional adapters that remain inactive until authorized.
 
 The backend is self-contained in this repository and requires no external backend-as-a-service.
 
