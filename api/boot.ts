@@ -7,6 +7,7 @@ import { createContext } from "./context";
 import { env } from "./lib/env";
 import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
+import { startBackgroundJobs } from "./jobs/scheduler";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
@@ -113,6 +114,7 @@ if (env.isProduction) {
 
   const port = parseInt(process.env.PORT || "3000");
   serve({ fetch: app.fetch, port }, () => {
+    startBackgroundJobs();
     log.info(`Server running on http://localhost:${port}/`);
   });
 }
