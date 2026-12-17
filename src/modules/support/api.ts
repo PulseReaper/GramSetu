@@ -1,4 +1,5 @@
 import { apiFetch, withQuery } from "../../lib/api";
+import { apiFetchWithOfflineQueue, type OfflineQueueResult } from "../../lib/offline-queue";
 
 export type SupportTicketStatus = "open" | "assigned" | "resolved";
 
@@ -41,11 +42,8 @@ export function listSupportTickets(filters: SupportTicketFilters): Promise<Suppo
   }));
 }
 
-export function createSupportTicket(input: CreateSupportTicketInput): Promise<SupportTicket> {
-  return apiFetch<SupportTicket>("/api/support", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+export function createSupportTicket(input: CreateSupportTicketInput): Promise<SupportTicket | OfflineQueueResult> {
+  return apiFetchWithOfflineQueue<SupportTicket>("/api/support", "POST", { ...input });
 }
 
 export function resolveSupportTicket(id: string): Promise<SupportTicket> {

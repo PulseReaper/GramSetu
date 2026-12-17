@@ -106,6 +106,9 @@ export async function apiFetchWithOfflineQueue<T>(
   method: "POST" | "PATCH",
   payload: Record<string, unknown>,
 ): Promise<T | OfflineQueueResult> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return enqueueOfflineMutation(path, method, payload);
+  }
   try {
     return await apiFetch<T>(path, { method, body: JSON.stringify(payload) });
   } catch (error) {

@@ -42,7 +42,8 @@ export async function logout(page: Page) {
 export async function collectConsoleErrors(page: Page): Promise<string[]> {
   const errors: string[] = []
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text())
+    const expectedAnonymousSessionCheck = msg.location().url.endsWith('/api/auth/me') && msg.text().includes('401')
+    if (msg.type() === 'error' && !expectedAnonymousSessionCheck) errors.push(msg.text())
   })
   return errors
 }
@@ -51,7 +52,8 @@ export async function collectFailedRequests(page: Page): Promise<string[]> {
   const failed: string[] = []
   page.on('response', (res) => {
     const url = new URL(res.url())
-    if (url.origin === 'http://127.0.0.1:3000' && res.status() >= 400) failed.push(`${res.status()} ${res.url()}`)
+    const expectedAnonymousSessionCheck = url.pathname === '/api/auth/me' && res.status() === 401
+    if (url.origin === 'http://127.0.0.1:3000' && res.status() >= 400 && !expectedAnonymousSessionCheck) failed.push(`${res.status()} ${res.url()}`)
   })
   return failed
 }

@@ -35,6 +35,16 @@ describe("IndexedDB offline mutation queue", () => {
     expect(stored[0].status).toBe("queued");
   });
 
+  it("queues immediately when the browser is already offline", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("navigator", { onLine: false });
+    const result = await apiFetchWithOfflineQueue("/api/water/tests", "POST", payload);
+    expect(result).toMatchObject({ queued: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await offlineQueueInternals.database.mutations.count()).toBe(1);
+  });
+
   it("removes a mutation only after a successful server acknowledgement", async () => {
     await enqueueOfflineMutation("/api/water/tests", "POST", payload);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", {

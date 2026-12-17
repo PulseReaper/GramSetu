@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { HouseholdDetailResponse, HouseholdListResponse } from "@contracts/api";
-import { apiFetch, withQuery } from "../../lib/api";
+import { ApiError, apiFetch, withQuery } from "../../lib/api";
 
 export interface HouseholdFilters {
   q?: string;
@@ -30,6 +30,10 @@ export function useHousehold(householdId?: string) {
     queryKey: ["households", "detail", householdId],
     enabled: Boolean(householdId),
     refetchInterval: 10_000,
+    retry: (failureCount, error) => {
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return false;
+      return failureCount < 2;
+    },
     queryFn: () => apiFetch<HouseholdDetailResponse>(`/api/households/${householdId}`),
   });
 }

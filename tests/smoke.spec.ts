@@ -11,7 +11,7 @@ test.describe('Core smoke gates', () => {
 
     // With cleared storage the app correctly lands on /login
     await expect(page).toHaveURL(/\/login/)
-    await expect(page.getByRole('button', { name: /Sign in to demo workspace/i })).toBeVisible()
+    await expect(page.locator('form button[type="submit"]', { hasText: /^Sign in$/ })).toBeVisible()
     await expect(page.getByLabel(/Email/i)).toBeVisible()
     await expect(page.getByLabel(/Password/i)).toBeVisible()
 
@@ -24,9 +24,10 @@ test.describe('Core smoke gates', () => {
     const failedRequests = await collectFailedRequests(page)
 
     await loginAsRole(page, 'Super Admin')
-    await expect(page.getByText(/Good morning/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Odisha', exact: true, level: 1 })).toBeVisible()
+    await expect(page.getByText('Households', { exact: true }).first()).toBeVisible()
     await expect(page.getByRole('navigation')).toBeVisible()
-    await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
+    await expect(page.locator('nav a[href="/dashboard"]')).toBeVisible()
     await expect(page.locator('nav a[href="/households"]')).toBeVisible()
 
     expect(consoleErrors).toHaveLength(0)

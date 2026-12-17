@@ -56,7 +56,7 @@ export default function Support() {
     }
     setFormError('')
     try {
-      await createTicket.mutateAsync({
+      const result = await createTicket.mutateAsync({
         category,
         description: trimmedDescription,
         page: sourcePage,
@@ -65,7 +65,11 @@ export default function Support() {
       pendingSubmission.current = null
       setDescription('')
       setCursors([])
-      toast.success('Support ticket saved.')
+      if ('queued' in result) {
+        toast.info('Support ticket queued on this device. It is not server-saved yet; reconnect and synchronize.')
+      } else {
+        toast.success('Support ticket saved.')
+      }
     } catch (cause) {
       setFormError(errorMessage(cause))
     }

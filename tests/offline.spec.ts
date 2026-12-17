@@ -4,83 +4,60 @@ import { resetApp, loginAsRole } from './helpers'
 test.describe('Offline sync', () => {
   test.beforeEach(async ({ page }) => {
     await resetApp(page)
-    await loginAsRole(page, 'ASHA / Field Worker')
+    await loginAsRole(page, 'ASHA Worker')
   })
 
-  test('offline toggle queues event and online sync delivers without duplication', async ({ page }) => {
-    // Navigate to support to create a ticket
+  test('network failure queues locally and reconnect delivers exactly once', async ({ page }) => {
+    const description = `Offline sync verification ${Date.now()}`
     await page.goto('/support')
     await expect(page.getByText(/Support desk/i)).toBeVisible()
 
-    // Check initial pending sync count
-    const connectionBtn = page.locator('.connection-button').first()
-    const initialText = await connectionBtn.textContent() || ''
-    const initialPending = parseInt(initialText.match(/\d+/)?.[0] || '0', 10)
-
-    // Toggle offline
-    await connectionBtn.click()
-    await expect(page.getByText(/Offline/i).first()).toBeVisible()
-
-    // Create a support ticket while offline
-    await page.getByLabel(/Description/i).fill('Test offline support ticket creation for sync verification')
+    await page.route('**/api/support', async (route) => {
+      if (route.request().method() === 'POST') await route.abort('failed')
+      else await route.continue()
+    })
+    await page.getByLabel(/Description/i).fill(description)
     await page.getByRole('button', { name: /Create support ticket/i }).click()
 
-    // Should see toast about queue
-    await expect(page.getByText(/ticket|queued/i).first()).toBeVisible()
+    await expect(page.getByText(/Support ticket queued on this device/i)).toBeVisible()
+    await expect(page.locator('.offline-banner')).toContainText('1 pending server write')
+    await expect(page.getByText(description)).toHaveCount(0)
 
-    // Check pending sync increased
-    const offlineText = await connectionBtn.textContent() || ''
-    const offlinePending = parseInt(offlineText.match(/\d+/)?.[0] || '0', 10)
-    expect(offlinePending).toBeGreaterThan(initialPending)
+    await page.unroute('**/api/support')
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(page.locator('.offline-banner')).toHaveCount(0, { timeout: 15000 })
 
-    // Toggle back online
-    await connectionBtn.click()
-    await expect(page.getByText(/Online/i).first()).toBeVisible()
-
-    // Wait for auto-sync (app has a 1400ms timer)
-    await page.waitForTimeout(2000)
-
-    // Pending should be 0 or reduced after sync
-    const onlineText = await connectionBtn.textContent() || ''
-    const onlinePending = parseInt(onlineText.match(/\d+/)?.[0] || '0', 10)
-    expect(onlinePending).toBeLessThanOrEqual(initialPending)
-
-    // Verify ticket appears in list
     await page.goto('/support')
-    await expect(page.getByText(/Test offline support ticket/i)).toBeVisible()
+    await expect(page.getByText(description)).toBeVisible()
+    const response = await page.request.get('/api/support?limit=50')
+    expect(response.ok()).toBeTruthy()
+    const payload = await response.json()
+    expect(payload.items.filter((item: { description: string }) => item.description === description)).toHaveLength(1)
   })
 
-  test('manual sync button delivers queued items', async ({ page }) => {
+  test('manual sync button delivers a queued ticket without duplication', async ({ page }) => {
+    const description = `Manual sync verification ${Date.now()}`
     await page.goto('/support')
 
-    // Toggle offline
-    const connectionBtn = page.locator('.connection-button').first()
-    await connectionBtn.click()
-    await expect(page.getByText(/Offline/i).first()).toBeVisible()
-
-    // Create ticket
-    await page.getByLabel(/Description/i).fill('Manual sync test ticket')
+    await page.route('**/api/support', async (route) => {
+      if (route.request().method() === 'POST') await route.abort('failed')
+      else await route.continue()
+    })
+    await page.getByLabel(/Description/i).fill(description)
     await page.getByRole('button', { name: /Create support ticket/i }).click()
+    await expect(page.getByText(/Support ticket queued on this device/i)).toBeVisible()
+    await expect(page.locator('.offline-banner')).toContainText('1 pending server write')
 
-    // Toggle online
-    await connectionBtn.click()
-    await expect(page.getByText(/Online/i).first()).toBeVisible()
+    await page.unroute('**/api/support')
+    await page.getByRole('button', { name: 'Sync now', exact: true }).click()
+    await expect(page.getByText(/1 queued write acknowledged by the server/i)).toBeVisible()
+    await expect(page.locator('.offline-banner')).toHaveCount(0)
 
-    // Click manual sync if available
-    const syncBtn = page.locator('button:has-text("Sync")').first()
-    if (await syncBtn.isVisible().catch(() => false)) {
-      await syncBtn.click()
-      await expect(page.getByText(/synced|delivered/i).first()).toBeVisible()
-    }
-
-    // Verify no duplication by checking ticket count
     await page.goto('/support')
-    await page.waitForSelector('.ticket-list')
-    const tickets = page.locator('.ticket-list article')
-    await expect(tickets.first()).toBeVisible()
-    const count = await tickets.count()
-    // There should be at least the original 2 seed tickets + 1 new, not double
-    expect(count).toBeGreaterThanOrEqual(3)
-    expect(count).toBeLessThanOrEqual(6)
+    await expect(page.getByText(description)).toBeVisible()
+    const response = await page.request.get('/api/support?limit=50')
+    expect(response.ok()).toBeTruthy()
+    const payload = await response.json()
+    expect(payload.items.filter((item: { description: string }) => item.description === description)).toHaveLength(1)
   })
 })

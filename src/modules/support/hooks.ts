@@ -19,7 +19,10 @@ export function useCreateSupportTicket() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateSupportTicketInput) => createSupportTicket(input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["support", "tickets"] }),
+    onSuccess: (result) => {
+      if (!("queued" in result)) return queryClient.invalidateQueries({ queryKey: ["support", "tickets"] });
+      return undefined;
+    },
   });
 }
 
