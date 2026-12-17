@@ -14,7 +14,7 @@ test.describe('Live dashboard drill-down', () => {
     await page.locator('.location-list button:has-text("Chhanghara")').click()
     await expect(page.locator('.location-list button:has-text("Chhanaghar")')).toBeVisible()
     await page.locator('.location-list button:has-text("Chhanaghar")').click()
-    await expect(page.locator('.empty-state')).toContainText('No child locations')
+    await expect(page.locator('.drilldown-panel .empty-state')).toContainText('No child locations')
     await page.getByRole('button', { name: /Household register/i }).click()
     await expect(page.locator('table.data-table tbody tr').first()).toBeVisible()
   })

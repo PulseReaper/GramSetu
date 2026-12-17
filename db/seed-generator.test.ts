@@ -28,11 +28,13 @@ describe('generateHouseholds', () => {
     }
   })
 
-  it('covers 5 districts', () => {
+  it('covers 12 officially mapped districts', () => {
     const hhs = generateHouseholds(defaultVillages, 3, 1)
     const districts = new Set(hhs.map((h) => h.village.districtCode))
-    expect(districts.size).toBe(5)
-    expect(Array.from(districts).sort()).toEqual(['362', '354', '365', '363', '369'].sort())
+    expect(districts.size).toBe(12)
+    expect(Array.from(districts).sort()).toEqual([
+      '346', '347', '350', '354', '356', '360', '362', '363', '365', '369', '371', '373',
+    ].sort())
   })
 
   it('has no DEMO placeholders in codes or ids', () => {
@@ -66,6 +68,15 @@ describe('generateHouseholds', () => {
     }
   })
 
+  it('preserves the original 60 household phone assignments after expansion', () => {
+    const original = generateHouseholds(defaultVillages.slice(0, 5), 12, 2027)
+    const expanded = generateHouseholds(defaultVillages, 20, 2027)
+    const expandedPhones = new Map(expanded.map((household) => [household.id, household.phone]))
+    for (const household of original) {
+      expect(expandedPhones.get(household.id)).toBe(household.phone)
+    }
+  })
+
   it('has unique head names per village', () => {
     const hhs = generateHouseholds(defaultVillages, 10, 1)
     for (const v of defaultVillages) {
@@ -92,9 +103,8 @@ describe('generateHouseholds', () => {
     }
   })
 
-  it('has globally unique IDs at 20 households per village', () => {
-    // 4 villages × 20 = 80, within the 99-household ceiling
-    const hhs = generateHouseholds(defaultVillages.slice(0, 4), 20, 777)
+  it('has globally unique IDs across the full 240-household demo', () => {
+    const hhs = generateHouseholds(defaultVillages, 20, 2027)
     const ids = new Set<string>()
     const phones = new Set<string>()
     for (const hh of hhs) {
@@ -107,11 +117,12 @@ describe('generateHouseholds', () => {
         ids.add(m.id)
       }
     }
-    expect(hhs).toHaveLength(80)
+    expect(hhs).toHaveLength(240)
+    expect(validateSeedHouseholds(hhs)).toEqual([])
   })
 
-  it('rejects generation above 99 total households', () => {
-    expect(() => generateHouseholds(defaultVillages, 20, 1)).toThrow('99')
+  it('rejects generation above the reserved 999-household capacity', () => {
+    expect(() => generateHouseholds(defaultVillages, 84, 1)).toThrow('999')
   })
 
   it('has exactly one Self member per household who is the head', () => {
@@ -389,7 +400,7 @@ describe('validateSeedHouseholds', () => {
 
   it('detects phone above demo ceiling', () => {
     const hhs = generateHouseholds(defaultVillages.slice(0, 1), 1, 1)
-    hhs[0].phone = '9000000100'
+    hhs[0].phone = '9000001000'
     const errors = validateSeedHouseholds(hhs)
     expect(errors.some((e) => e.includes('phone') && e.includes('demo'))).toBe(true)
   })

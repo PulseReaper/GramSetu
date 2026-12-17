@@ -1,127 +1,120 @@
-import { test, expect } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { test, expect, type Locator } from '@playwright/test'
 import { resetApp, loginAsRole } from './helpers'
+import type { WaterListResponse, WaterTestResult } from '../src/modules/water/types'
+import type { WaterReadings } from '../src/types'
 
-test.describe('Water quality alerts', () => {
+const safeReadings: WaterReadings = {
+  ph: 7.2,
+  tds: 300,
+  fluoride: 0.5,
+  arsenic: 0.005,
+  iron: 0.3,
+  ecoli: 0,
+}
+
+const readingLabels = [
+  ['ph', /pH/i],
+  ['tds', /TDS/i],
+  ['fluoride', /Fluoride/i],
+  ['arsenic', /Arsenic/i],
+  ['iron', /Iron/i],
+  ['ecoli', /E\. coli/i],
+] as const
+
+async function openTestDialog(source: Locator, readings: WaterReadings) {
+  await source.getByRole('button', { name: /Record test/i }).click()
+  const dialog = source.page().getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  for (const [key, label] of readingLabels) {
+    await dialog.getByLabel(label).fill(String(readings[key]))
+  }
+  return dialog
+}
+
+test.describe('Server-backed water quality alerts', () => {
   test.beforeEach(async ({ page }) => {
     await resetApp(page)
     await loginAsRole(page, 'Super Admin')
   })
 
-  test('failed water test triggers linked-household alert fan-out', async ({ page }) => {
+  test('failed and passing tests persist source status and linked-household fan-out', async ({ page }) => {
     await page.goto('/modules/water')
     await expect(page.getByText(/Source register/i).first()).toBeVisible()
 
-    // Find a safe source and record a failing test
     const safeSource = page.locator('.source-record.safe').first()
     await expect(safeSource).toBeVisible()
+    const sourceDescription = await safeSource.locator('.source-title p').textContent() ?? ''
+    const sourceCode = sourceDescription.match(/WS-\d+-\d+/)?.[0]
+    if (!sourceCode) throw new Error('A seeded water source code was not rendered')
+    const linkedCountText = await safeSource.locator('.source-footer span').nth(1).textContent() ?? ''
+    const linkedCount = Number.parseInt(linkedCountText.match(/\d+/)?.[0] ?? '0', 10)
+    expect(linkedCount).toBeGreaterThan(0)
 
-    const linkedCountText = await safeSource.locator('.source-footer span').nth(1).textContent() || '0 linked'
-    const linkedCount = parseInt(linkedCountText.match(/\d+/)?.[0] || '0', 10)
+    const failedDialog = await openTestDialog(safeSource, {
+      ...safeReadings,
+      ph: 9.2,
+      arsenic: 0.02,
+      ecoli: 5,
+    })
+    await expect(failedDialog.getByText(/screening failure/i)).toBeVisible()
+    await failedDialog.getByRole('button', { name: /Save test & queue event/i }).click()
+    await expect(page.getByText(/Test saved\./).first()).toBeVisible()
 
-    // Click Record test
-    await safeSource.getByRole('button', { name: /Record test/i }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    const testedSource = page.locator('article.source-record').filter({ hasText: sourceCode })
+    await expect(testedSource).toHaveClass(/unsafe/)
+    await expect(testedSource.locator('.affected-households')).toContainText(
+      `${linkedCount}/${linkedCount} timeline entries · processed`,
+    )
 
-    // Enter failing values (high arsenic, E.coli > 0)
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel(/Arsenic/i).fill('0.02')
-    await dialog.getByLabel(/E\. coli/i).fill('5')
-    await dialog.getByLabel(/pH/i).fill('9.2')
+    await testedSource.locator('.affected-households a').first().click()
+    await expect(page).toHaveURL(/\/households\/[0-9a-f-]+/i)
+    await expect(page.getByText(/WaterTestFailed/i).first()).toBeVisible()
 
-    // Should show alert preview
-    await expect(dialog.getByText(/screening failure/i)).toBeVisible()
+    await page.goto('/modules/water')
+    const unsafeSource = page.locator('article.source-record').filter({ hasText: sourceCode })
+    const passedDialog = await openTestDialog(unsafeSource, safeReadings)
+    await expect(passedDialog.getByText(/All checks within screening limits/i)).toBeVisible()
+    await passedDialog.getByRole('button', { name: /Save test & queue event/i }).click()
+    await expect(page.getByText(/All screening checks passed\./).first()).toBeVisible()
+    await expect(page.locator('article.source-record').filter({ hasText: sourceCode })).toHaveClass(/safe/)
 
-    // Save test
-    await dialog.getByRole('button', { name: /Save test & run subscribers/i }).click()
-
-    // Toast should appear about failures
-    await expect(page.getByText(/failed/i).first()).toBeVisible()
-
-    // Source should now show as unsafe with affected households
-    await expect(page.locator('.source-record.unsafe').first()).toBeVisible()
-
-    // Navigate to a linked household and verify timeline has water alert
-    if (linkedCount > 0) {
-      const affectedLink = page.locator('.affected-households a').first()
-      if (await affectedLink.isVisible().catch(() => false)) {
-        await affectedLink.click()
-        await expect(page).toHaveURL(/\/households\/HH-/)
-        await expect(page.getByText(/WaterTestFailed|Unsafe water/i).first()).toBeVisible()
-      }
-    }
+    const response = await page.request.get('/api/water')
+    expect(response.ok()).toBeTruthy()
+    const payload = await response.json() as WaterListResponse
+    const persistedSource = payload.items.find((item) => item.code === sourceCode)
+    expect(persistedSource?.status).toBe('safe')
+    expect(persistedSource?.latestTest?.passed).toBe(true)
+    expect(persistedSource?.latestTest?.outbox?.status).toBe('processed')
+    expect(persistedSource?.latestTest?.outbox?.householdTimelineEntries).toBe(linkedCount)
   })
 
-  test('passing water test semantics', async ({ page }) => {
-    await page.goto('/modules/water')
+  test('one idempotency key returns the same persisted test and outbox event', async ({ page }) => {
+    const listResponse = await page.request.get('/api/water')
+    expect(listResponse.ok()).toBeTruthy()
+    const list = await listResponse.json() as WaterListResponse
+    const source = list.items.find((item) => item.canTest && item.status === 'safe' && item.linkedHouseholdCount > 0)
+    expect(source).toBeTruthy()
 
-    // Find the unsafe source and make it pass
-    const unsafeSource = page.locator('.source-record.unsafe').first()
-    await expect(unsafeSource).toBeVisible()
+    const idempotencyKey = `browser-water-${randomUUID()}`
+    const input = { waterSourceId: source!.id, readings: safeReadings, idempotencyKey }
+    const firstResponse = await page.request.post('/api/water/tests', { data: input })
+    expect(firstResponse.status()).toBe(201)
+    const first = await firstResponse.json() as WaterTestResult
+    expect(first.idempotent).toBe(false)
+    expect(first.test.idempotencyKey).toBe(idempotencyKey)
+    expect(first.test.outbox?.status).toBe('processed')
 
-    await unsafeSource.getByRole('button', { name: /Record test/i }).click()
-    const dialog = page.getByRole('dialog')
+    const retryResponse = await page.request.post('/api/water/tests', { data: input })
+    expect(retryResponse.status()).toBe(200)
+    const retry = await retryResponse.json() as WaterTestResult
+    expect(retry.idempotent).toBe(true)
+    expect(retry.test.id).toBe(first.test.id)
+    expect(retry.test.outbox?.id).toBe(first.test.outbox?.id)
+    expect(retry.test.outbox?.householdTimelineEntries).toBe(first.test.outbox?.householdTimelineEntries)
 
-    // Enter passing values
-    await dialog.getByLabel(/pH/i).fill('7.2')
-    await dialog.getByLabel(/TDS/i).fill('300')
-    await dialog.getByLabel(/Fluoride/i).fill('0.5')
-    await dialog.getByLabel(/Arsenic/i).fill('0.005')
-    await dialog.getByLabel(/Iron/i).fill('0.3')
-    await dialog.getByLabel(/E\. coli/i).fill('0')
-
-    // Should show safe preview
-    await expect(dialog.getByText(/All checks within demo limits/i)).toBeVisible()
-
-    // Save
-    await dialog.getByRole('button', { name: /Save test & run subscribers/i }).click()
-
-    // Toast should confirm safe
-    await expect(page.getByText(/passed|safe/i).first()).toBeVisible()
-  })
-
-  test('idempotency: re-saving same water test does not duplicate events', async ({ page }) => {
-    // Count events via localStorage before test
-    const eventCountBefore = await page.evaluate((key) => {
-      const data = JSON.parse(localStorage.getItem(key) || '{}')
-      return data.events?.length || 0
-    }, 'gramsetu-demo-data-v1')
-
-    await page.goto('/modules/water')
-
-    // Find a safe source and record a failing test
-    const safeSource = page.locator('.source-record.safe').first()
-    await safeSource.getByRole('button', { name: /Record test/i }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel(/E\. coli/i).fill('3')
-    await dialog.getByLabel(/Arsenic/i).fill('0.015')
-    await dialog.getByRole('button', { name: /Save test & run subscribers/i }).click()
-
-    // Wait for localStorage to sync and count events after
-    await page.waitForTimeout(800)
-    const eventCountAfter = await page.evaluate((key) => {
-      const data = JSON.parse(localStorage.getItem(key) || '{}')
-      return data.events?.length || 0
-    }, 'gramsetu-demo-data-v1')
-
-    // Should have added some events (one per linked household; seed has ~20 per village)
-    expect(eventCountAfter).toBeGreaterThan(eventCountBefore)
-    expect(eventCountAfter).toBeLessThanOrEqual(eventCountBefore + 30)
-
-    // Re-save the exact same test - should be idempotent
-    await page.goto('/modules/water')
-    const sameSource = page.locator('.source-record.safe').first()
-    await sameSource.getByRole('button', { name: /Record test/i }).click()
-    const dialog2 = page.getByRole('dialog')
-    await dialog2.getByLabel(/E\. coli/i).fill('3')
-    await dialog2.getByLabel(/Arsenic/i).fill('0.015')
-    await dialog2.getByRole('button', { name: /Save test & run subscribers/i }).click()
-
-    const eventCountAfter2 = await page.evaluate((key) => {
-      const data = JSON.parse(localStorage.getItem(key) || '{}')
-      return data.events?.length || 0
-    }, 'gramsetu-demo-data-v1')
-
-    // Event count should not increase on duplicate save
-    expect(eventCountAfter2).toBe(eventCountAfter)
+    const rereadResponse = await page.request.get('/api/water')
+    const reread = await rereadResponse.json() as WaterListResponse
+    expect(reread.recentTests.filter((item) => item.idempotencyKey === idempotencyKey)).toHaveLength(1)
   })
 })

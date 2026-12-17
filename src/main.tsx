@@ -18,7 +18,10 @@ import './index.css'
 import { TRPCProvider } from "@/providers/trpc"
 import App from './App.tsx'
 import { startOfflineQueue } from './lib/offline-queue'
+import { initialiseTheme } from './lib/theme'
+import { useUiStore } from './store/ui'
 
+initialiseTheme((theme, resolvedTheme) => useUiStore.setState({ theme, resolvedTheme }))
 startOfflineQueue()
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

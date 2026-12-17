@@ -17,6 +17,7 @@ import { syncOfflineMutations } from '../lib/offline-queue'
 import { useUiStore } from '../store/ui'
 import type { ModuleKey } from '../types'
 import { HelpDrawer } from './HelpDrawer'
+import { ThemeToggle } from './ThemeToggle'
 import { cx, Modal } from './ui'
 
 const moduleIcons: Record<ModuleKey, typeof HeartPulse> = {
@@ -173,6 +174,7 @@ export function AppShell() {
           <div className="topbar-left"><button className="icon-button menu-button" onClick={() => { setMobileNav(true); setProfileOpen(false) }} aria-label="Open navigation" aria-expanded={mobileNav} aria-controls="primary-sidebar"><Menu size={21} /></button><button className="search-trigger" onClick={() => setSearchOpen(true)}><Search size={17} /><span>{t('search')} households, modules…</span><kbd>⌘ K</kbd></button></div>
           <div className="topbar-actions">
             {location.pathname === '/modules/safety' ? <button className="quick-exit" onClick={() => navigate('/quiet', { replace: true })} aria-label="Quick exit to neutral notes" title="Quick exit"><X size={18} /><span>Quick exit</span></button> : null}
+            <ThemeToggle />
             <button className="icon-button read-aloud" onClick={readAloud} aria-label={t('readAloud')} title={t('readAloud')}><BookOpenCheck size={18} /></button>
             <label className="language-control"><span className="sr-only">{t('language')}</span><select value={language} onChange={(event) => setLanguage(event.target.value as LanguageCode)} aria-label={t('language')}>{languageOptions.map((option) => <option key={option.code} value={option.code}>{option.nativeName}</option>)}</select><ChevronDown size={14} /></label>
             <div className="popover-anchor">

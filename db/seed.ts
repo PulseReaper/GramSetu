@@ -1,28 +1,37 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../api/queries/connection";
 import { env } from "../api/lib/env";
 import { decryptSensitive, encryptSensitive } from "../api/security/encryption";
+import { createWaterTest } from "../api/water/service";
+import type { AuthUser } from "../server/authz";
 import { seedDemoAccounts } from "./seed-auth";
 import {
   defaultVillages,
   generateHouseholds,
+  MAX_SEED_HOUSEHOLDS,
+  SEED_PHONE_MAX,
+  SEED_PHONE_MIN,
   validateSeedHouseholds,
   type SeedHousehold,
   type SeedVillage,
 } from "./seed-generator";
 import {
+  auditLogs,
   householdMembers,
   households,
+  householdTimeline,
   householdWaterSources,
   locations,
   nutritionScreenings,
+  outbox,
   pregnancies,
   users,
   waterSources,
+  waterTests,
 } from "./schema";
 
-const HOUSEHOLDS_PER_VILLAGE = 12;
+const HOUSEHOLDS_PER_VILLAGE = 20;
 const SEED = 2027;
 const REFERENCE_DATE = new Date("2026-12-01T00:00:00.000Z");
 export const SEED_ACTOR_ID = "6a7b7ef0-61ee-4b4f-b7e2-8d863a00a6e3";
@@ -58,6 +67,28 @@ function waterSourceId(villageCode: string, slot: number): string {
 function waterLinkId(householdId: string, sourceId: string): string {
   return seedUuid("household-water", householdId, sourceId);
 }
+
+function seedWaterTestKey(sourceId: string): string {
+  return `seed:water-test:${sourceId}`;
+}
+
+const safeWaterReadings = {
+  ph: 7.2,
+  tds: 320,
+  fluoride: 0.45,
+  arsenic: 0.004,
+  iron: 0.2,
+  ecoli: 0,
+};
+
+const unsafeWaterReadings = {
+  ph: 7.4,
+  tds: 430,
+  fluoride: 0.8,
+  arsenic: 0.02,
+  iron: 0.6,
+  ecoli: 6,
+};
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -321,6 +352,52 @@ async function insertSeed(generated: SeedHousehold[], overwriteSeed: boolean): P
   });
 }
 
+async function seedWaterHistory(generated: SeedHousehold[]): Promise<void> {
+  const db = getDb();
+  const actor: AuthUser = {
+    id: SEED_ACTOR_ID,
+    fullName: "GramSetu Synthetic Seed",
+    role: "super_admin",
+    status: "active",
+    stateCode: "21",
+  };
+  const villages = [...new Map(generated.map((household) => [
+    household.village.villageCode,
+    household.village,
+  ])).values()];
+  const sourceIds = villages.flatMap((village) => [0, 1, 2, 3].map((slot) => waterSourceId(village.villageCode, slot)));
+
+  for (const village of villages) {
+    for (const slot of [0, 1]) {
+      const waterSourceIdValue = waterSourceId(village.villageCode, slot);
+      await createWaterTest(actor, {
+        waterSourceId: waterSourceIdValue,
+        readings: slot === 0 ? safeWaterReadings : unsafeWaterReadings,
+        idempotencyKey: seedWaterTestKey(waterSourceIdValue),
+      });
+    }
+  }
+
+  // Demo reset restores source rows before replaying idempotent tests. Reconcile every
+  // source from its actual latest screening so dashboard rollups and the water register agree.
+  const tests = await db.select().from(waterTests)
+    .where(inArray(waterTests.waterSourceId, sourceIds))
+    .orderBy(desc(waterTests.testedAt), desc(waterTests.createdAt), desc(waterTests.id));
+  const latestBySource = new Map<string, (typeof tests)[number]>();
+  for (const test of tests) {
+    if (!latestBySource.has(test.waterSourceId)) latestBySource.set(test.waterSourceId, test);
+  }
+
+  await db.transaction(async (tx) => {
+    for (const sourceId of sourceIds) {
+      const latest = latestBySource.get(sourceId);
+      await tx.update(waterSources).set({
+        status: latest ? (latest.passed ? "safe" : "unsafe") : "untested",
+      }).where(eq(waterSources.id, sourceId));
+    }
+  });
+}
+
 async function verifyReadback(generated: SeedHousehold[]): Promise<Record<string, number>> {
   const db = getDb();
   const householdIds = generated.map((household) => household.id);
@@ -338,8 +415,11 @@ async function verifyReadback(generated: SeedHousehold[]): Promise<Record<string
     const sourceId = waterSourceId(household.village.villageCode, household.waterLinkSlotIndex);
     return waterLinkId(household.id, sourceId);
   });
+  const expectedWaterTestKeys = defaultVillages.flatMap((village) =>
+    [0, 1].map((slot) => seedWaterTestKey(waterSourceId(village.villageCode, slot))),
+  );
 
-  const [householdRows, memberRows, waterRows, linkRows, pregnancyRows, nutritionRows, actorRows] =
+  const [householdRows, memberRows, waterRows, linkRows, pregnancyRows, nutritionRows, actorRows, seedTestRows, allSourceLinkRows] =
     await Promise.all([
       db.select().from(households).where(inArray(households.id, householdIds)),
       db.select().from(householdMembers).where(inArray(householdMembers.id, expectedMemberIds)),
@@ -348,7 +428,30 @@ async function verifyReadback(generated: SeedHousehold[]): Promise<Record<string
       db.select().from(pregnancies).where(inArray(pregnancies.id, expectedPregnancyIds)),
       db.select().from(nutritionScreenings).where(inArray(nutritionScreenings.id, expectedNutritionIds)),
       db.select().from(users).where(eq(users.id, SEED_ACTOR_ID)),
+      db.select().from(waterTests).where(inArray(waterTests.idempotencyKey, expectedWaterTestKeys)),
+      db.select().from(householdWaterSources).where(inArray(householdWaterSources.waterSourceId, expectedWaterSourceIds)),
     ]);
+
+  assert(
+    seedTestRows.length === expectedWaterTestKeys.length,
+    `Expected ${expectedWaterTestKeys.length} seeded water screenings, found ${seedTestRows.length}`,
+  );
+  const seedTestIds = seedTestRows.map((test) => test.id);
+  const [seedEventRows, seedAuditRows] = await Promise.all([
+    db.select().from(outbox).where(and(
+      eq(outbox.aggregateType, "water_test"),
+      inArray(outbox.aggregateId, seedTestIds),
+    )),
+    db.select().from(auditLogs).where(and(
+      eq(auditLogs.action, "water.test.create"),
+      eq(auditLogs.resourceType, "water_test"),
+      inArray(auditLogs.resourceId, seedTestIds),
+    )),
+  ]);
+  const seedEventIds = seedEventRows.map((event) => event.id);
+  const seedTimelineRows = seedEventIds.length
+    ? await db.select().from(householdTimeline).where(inArray(householdTimeline.eventId, seedEventIds))
+    : [];
 
   assert(actorRows.length === 1, "Seed actor read-back failed");
   assert(householdRows.length === generated.length, `Expected ${generated.length} households, found ${householdRows.length}`);
@@ -358,6 +461,38 @@ async function verifyReadback(generated: SeedHousehold[]): Promise<Record<string
   assert(linkRows.length === generated.length, `Expected ${generated.length} household-water links, found ${linkRows.length}`);
   assert(pregnancyRows.length === expectedPregnancyIds.length, `Expected ${expectedPregnancyIds.length} pregnancies, found ${pregnancyRows.length}`);
   assert(nutritionRows.length === expectedNutritionIds.length, `Expected ${expectedNutritionIds.length} nutrition records, found ${nutritionRows.length}`);
+  assert(seedEventRows.length === seedTestRows.length, `Expected one outbox event per seeded screening, found ${seedEventRows.length}`);
+  assert(seedEventRows.every((event) => event.status === "processed"), "A seeded water outbox event was not processed");
+  assert(seedAuditRows.length === seedTestRows.length, `Expected one audit row per seeded screening, found ${seedAuditRows.length}`);
+  assert(seedTestRows.filter((test) => test.passed).length === defaultVillages.length, "Expected one safe seeded screening per village");
+  assert(seedTestRows.filter((test) => !test.passed).length === defaultVillages.length, "Expected one unsafe seeded screening per village");
+
+  const testById = new Map(seedTestRows.map((test) => [test.id, test]));
+  const expectedTimelineCount = seedTestRows.reduce(
+    (total, test) => total + allSourceLinkRows.filter((link) => link.waterSourceId === test.waterSourceId).length,
+    0,
+  );
+  assert(
+    seedTimelineRows.length === expectedTimelineCount,
+    `Expected ${expectedTimelineCount} seeded household timeline entries, found ${seedTimelineRows.length}`,
+  );
+  for (const event of seedEventRows) {
+    const test = testById.get(event.aggregateId);
+    assert(test, `Outbox event ${event.id} has no matching seeded screening`);
+    const expectedForEvent = allSourceLinkRows.filter((link) => link.waterSourceId === test.waterSourceId).length;
+    const actualForEvent = seedTimelineRows.filter((row) => row.eventId === event.id).length;
+    assert(actualForEvent === expectedForEvent, `Timeline fan-out mismatch for water test ${test.id}`);
+  }
+
+  for (const village of defaultVillages) {
+    for (const slot of [0, 1]) {
+      const sourceId = waterSourceId(village.villageCode, slot);
+      const source = waterRows.find((row) => row.id === sourceId);
+      assert(source, `Missing seeded source ${sourceId}`);
+      const expectedStatus = slot === 0 ? "safe" : "unsafe";
+      assert(source.status === expectedStatus, `Expected ${source.code} to be ${expectedStatus}, found ${source.status}`);
+    }
+  }
 
   const expectedPhones = new Map(generated.map((household) => [household.id, household.phone]));
   for (const row of householdRows) {
@@ -386,6 +521,12 @@ async function verifyReadback(generated: SeedHousehold[]): Promise<Record<string
     highRiskPregnancies: pregnancyRows.filter((pregnancy) => pregnancy.highRisk).length,
     nutritionScreenings: nutritionRows.length,
     samChildren: nutritionRows.filter((screening) => screening.classification === "SAM").length,
+    seededWaterTests: seedTestRows.length,
+    safeSeedWaterTests: seedTestRows.filter((test) => test.passed).length,
+    unsafeSeedWaterTests: seedTestRows.filter((test) => !test.passed).length,
+    waterOutboxEvents: seedEventRows.length,
+    waterAuditRows: seedAuditRows.length,
+    waterHouseholdTimelineEntries: seedTimelineRows.length,
   };
 }
 
@@ -396,9 +537,13 @@ export async function seedDatabase(options: { overwriteSeed?: boolean; log?: boo
   const generated = generateHouseholds(villages, HOUSEHOLDS_PER_VILLAGE, SEED);
   const errors = validateSeedHouseholds(generated);
   assert(errors.length === 0, `Seed consistency validation failed:\n${errors.slice(0, 30).join("\n")}`);
-  assert(generated.length <= 99, "Synthetic demo phones are limited to 9000000001–9000000099");
+  assert(
+    generated.length <= MAX_SEED_HOUSEHOLDS,
+    `Synthetic demo phones are limited to ${SEED_PHONE_MIN}–${SEED_PHONE_MAX}`,
+  );
 
   await insertSeed(generated, options.overwriteSeed ?? false);
+  await seedWaterHistory(generated);
   const counts = await verifyReadback(generated);
   const demoAccounts = await seedDemoAccounts(generated[0], SEED_ACTOR_ID, options.overwriteSeed ?? false);
   const result = { seed: "synthetic", lgdVillages: villages.length, ...counts, demoAccounts };

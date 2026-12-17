@@ -13,7 +13,7 @@ export function useDashboard(input: DashboardScopeInput = {}) {
   return useQuery({
     queryKey: ["dashboard", input],
     placeholderData: (previous) => previous,
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
     queryFn: () => apiFetch<DashboardResponse>(withQuery("/api/dashboard", {
       level: input.level,
       code: input.code,

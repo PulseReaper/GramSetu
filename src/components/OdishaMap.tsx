@@ -9,7 +9,7 @@ interface OdishaMapProps {
   formatValue?: (value: number) => string
 }
 
-const colours = ['#dcfce7', '#bbf7d0', '#86efac', '#4ade80', '#16a34a', '#14532d']
+const colours = ['var(--map-0)', 'var(--map-1)', 'var(--map-2)', 'var(--map-3)', 'var(--map-4)', 'var(--map-5)']
 
 export function OdishaMap({ values, selectedCode, onSelect, label, formatValue = (value) => value.toLocaleString('en-IN') }: OdishaMapProps) {
   const [activeCode, setActiveCode] = useState<string | null>(null)
@@ -33,7 +33,7 @@ export function OdishaMap({ values, selectedCode, onSelect, label, formatValue =
   return (
     <figure className="relative m-0 w-full" aria-label={`${label} by Odisha district`}>
       <svg viewBox="0 0 800 600" className="h-auto max-h-[590px] w-full" role="group" aria-label={`Selectable Odisha district choropleth: ${label}`}>
-        <rect width="800" height="600" fill="#FAFAF7" />
+        <rect width="800" height="600" fill="var(--color-surface)" />
         {odishaGeo.features.map((feature) => {
           const code = String(feature.properties.lgdCode)
           const value = values[code] ?? 0
@@ -43,14 +43,14 @@ export function OdishaMap({ values, selectedCode, onSelect, label, formatValue =
               key={code}
               d={feature.path}
               fill={colourFor(value)}
-              stroke={selected ? '#b45309' : '#FAFAF7'}
+              stroke={selected ? 'var(--amber-700)' : 'var(--color-surface)'}
               strokeWidth={selected ? 2.5 : 1}
               vectorEffect="non-scaling-stroke"
               tabIndex={0}
               role="button"
               aria-label={`${feature.properties.name}, ${label}: ${formatValue(value)}${selected ? ', selected' : ''}`}
               aria-pressed={selected}
-              className="cursor-pointer outline-none transition-[fill,stroke] duration-150 hover:stroke-[#1A1A1A] focus-visible:stroke-[#b45309] focus-visible:stroke-[3px]"
+              className="odisha-district cursor-pointer outline-none transition-[fill,stroke] duration-150"
               onClick={() => onSelect(code)}
               onKeyDown={(event) => activate(event, code)}
               onMouseEnter={() => setActiveCode(code)}
@@ -64,12 +64,12 @@ export function OdishaMap({ values, selectedCode, onSelect, label, formatValue =
         })}
       </svg>
       {activeFeature ? (
-        <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#d6d3cd] bg-white px-3 py-2 text-xs shadow-sm" role="status">
-          <strong className="block text-[#1A1A1A]">{activeFeature.properties.name}</strong>
-          <span className="text-[#57534e]">{label}: {formatValue(values[String(activeFeature.properties.lgdCode)] ?? 0)}</span>
+        <div className="map-tooltip pointer-events-none absolute left-3 top-3 rounded-md border px-3 py-2 text-xs shadow-sm" role="status">
+          <strong className="block">{activeFeature.properties.name}</strong>
+          <span>{label}: {formatValue(values[String(activeFeature.properties.lgdCode)] ?? 0)}</span>
         </div>
       ) : null}
-      <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[#e7e5e4] px-3 py-2 text-[11px] text-[#57534e]">
+      <figcaption className="map-legend flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-3 py-2 text-[11px]">
         <span>{label}</span>
         <span className="flex items-center gap-1" aria-label="Colour scale from low to high">
           <span>Low</span>

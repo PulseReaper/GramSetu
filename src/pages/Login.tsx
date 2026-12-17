@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { ArrowRight, CheckCircle2, Languages, Network, ShieldCheck, UserRound, WifiOff } from 'lucide-react'
 import { Button, Field, SegmentedControl } from '../components/ui'
 import { LocationPicker, type LocationQueryStatus, type LocationSelection } from '../components/location/LocationPicker'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { roleLabels } from '../data/accounts'
 import { languageOptions, translate, type LanguageCode } from '../i18n'
 import { apiFetch, errorMessage } from '../lib/api'
@@ -139,6 +140,7 @@ export default function Login() {
       <Link to="/login" className="brand" aria-label="GramSetu sign in"><Network size={27} /><span><strong>GramSetu</strong><small>ଗ୍ରାମସେତୁ · Odisha</small></span></Link>
       <div className="login-header-actions">
         <span className="login-header-note"><ShieldCheck size={16} />Secure, role-scoped access</span>
+        <ThemeToggle />
         <label className="login-language"><Languages size={18} /><span className="sr-only">{translate(language, 'language')}</span><select value={language} onChange={(event) => setLanguage(event.target.value as LanguageCode)} aria-label="Choose another language">{languageOptions.map((option) => <option key={option.code} value={option.code}>{option.nativeName} · {option.englishName}</option>)}</select></label>
       </div>
     </header>

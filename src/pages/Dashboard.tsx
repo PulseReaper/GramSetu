@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ChevronLeft, ChevronRight, MapPin, RotateCcw, ShieldCheck, Users } from 'lucide-react'
 import { OdishaMap } from '../components/OdishaMap'
+import { DashboardAnalytics, type AttentionMetric } from '../components/DashboardAnalytics'
 import { Button, EmptyState, PageHeader, Panel, PanelHeader } from '../components/ui'
 import { roleLabels } from '../data/accounts'
 import { errorMessage } from '../lib/api'
@@ -9,7 +10,7 @@ import { useDashboard } from '../modules/dashboard/api'
 import { useSession } from '../modules/auth/session'
 import type { DashboardChild } from '@contracts/api'
 
-type Metric = 'highRiskPregnancies' | 'samChildren' | 'unsafeWaterSources' | 'openComplaints'
+type Metric = AttentionMetric
 type PathItem = { level: 'district' | 'block' | 'gp' | 'village'; code: string; name: string }
 
 const metricConfig: Record<Metric, { label: string; short: string }> = {
@@ -61,6 +62,8 @@ export default function Dashboard() {
           <Panel flush><PanelHeader title="Current operational scope" description={roleLabels[user!.role]} /><div className="district-spotlight"><div className="district-title"><div><h2>{data?.scope.name ?? 'Loading scope'}</h2><p>{data ? `${data.scope.level.toUpperCase()} · ${data.scope.code}` : 'Loading live data'}</p></div><strong>{format(data?.metrics[metric])}<small>{metricConfig[metric].short}</small></strong></div><div className="district-mini-grid"><div><span>Households</span><strong>{format(data?.metrics.households)}</strong></div><div><span>Members</span><strong>{format(data?.metrics.members)}</strong></div><div><span>Unsafe sources</span><strong>{format(data?.metrics.unsafeWaterSources)}</strong></div><div><span>Open complaints</span><strong>{format(data?.metrics.openComplaints)}</strong></div></div></div></Panel>
         </div>
       </div>
+
+      {user?.role !== 'doctor' && user?.role !== 'teacher' ? <DashboardAnalytics data={data} metric={metric} metricLabel={metricConfig[metric].label} /> : null}
 
       <Panel className="drilldown-panel" flush>
         <div className="drilldown-header"><div><div className="breadcrumbs" aria-label="Location breadcrumbs"><button onClick={reset}>{root.data?.scope.name ?? 'Assigned scope'}</button>{path.map((item, index) => <span key={`${item.level}-${item.code}`}><ChevronRight size={13} /><button onClick={() => { setPath(path.slice(0, index + 1)); setCursors([]) }}>{item.name}</button></span>)}</div><h2>{data?.children.length ? 'Select the next LGD location' : 'No child locations at this level'}</h2></div><span className="demo-tag">REAL LGD HIERARCHY</span></div>

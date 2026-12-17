@@ -55,25 +55,25 @@ const foundations = [
 
 export default function Integrations() {
   return <div className="page programme-page">
-    <PageHeader eyebrow="INTEGRATION REGISTER" title="External connections, clearly accounted for" description="A connection is shown as active only after authorised credentials and a verified server adapter exist. This build does not exchange data with the programme systems listed below." />
+    <PageHeader eyebrow="INTEGRATION REGISTER" title="Working services, honest connection boundaries" description="The application core is available in this build. Optional government and notification adapters stay explicitly separated until authorised credentials and a verified server interface exist." />
 
-    <div className="integration-notice"><LockKeyhole size={20} /><div><strong>No live external programme connections</strong><p>There are no connection-test buttons because there is no remote service to test. Activating an adapter requires authorisation, security review and a verified data-sharing agreement.</p></div></div>
+    <div className="integration-notice integration-ready"><ShieldCheck size={20} /><div><strong>Built-in application services are available</strong><p>MySQL persistence, server verification, offline acknowledgement and durable event processing are part of the working application. No external programme data exchange is claimed.</p></div></div>
+
+    <section className="internal-foundations" aria-labelledby="foundations-title">
+      <div className="section-heading"><span className="eyebrow">AVAILABLE IN THIS BUILD</span><h2 id="foundations-title">A useful local foundation, already switched on.</h2></div>
+      <div className="foundation-grid">{foundations.map(({ icon: Icon, title, text }) => <article key={title}><div className="foundation-title"><Icon size={20} /><span className="foundation-status"><span aria-hidden="true" />Built in</span></div><h3>{title}</h3><p>{text}</p></article>)}</div>
+    </section>
 
     <Panel flush className="connection-panel">
-      <PanelHeader title="Connection register" description="Purpose and activation boundary for each planned government or notification interface" />
+      <PanelHeader title="Optional programme adapters" description="Planned interfaces and their activation requirements · no remote connection or data exchange is active" />
       <ul className="connection-list">
         {connections.map((item) => <li key={item.name} className="connection-row">
           <div className="connection-name"><span>{item.category}</span><h2>{item.name}</h2></div>
           <div className="connection-purpose"><p>{item.purpose}</p><small>{item.requirement}</small></div>
-          <div className="connection-status"><span aria-hidden="true" />Not connected</div>
+          <div className="connection-status"><LockKeyhole size={13} aria-hidden="true" />Authorization required</div>
         </li>)}
       </ul>
     </Panel>
-
-    <section className="internal-foundations" aria-labelledby="foundations-title">
-      <div className="section-heading"><span className="eyebrow">INSIDE THIS APPLICATION</span><h2 id="foundations-title">The local foundation is separate from external access.</h2></div>
-      <div className="foundation-grid">{foundations.map(({ icon: Icon, title, text }) => <article key={title}><Icon size={20} /><h3>{title}</h3><p>{text}</p></article>)}</div>
-    </section>
 
     <section className="activation-section" aria-labelledby="activation-title">
       <div className="section-heading"><span className="eyebrow">ACTIVATION PATH</span><h2 id="activation-title">Four checks before any connection goes live.</h2></div>

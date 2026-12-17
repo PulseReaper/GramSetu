@@ -135,6 +135,10 @@ const pregnancyRiskReasons = [
   'Previous preterm birth',
 ]
 
+export const MAX_SEED_HOUSEHOLDS = 999
+export const SEED_PHONE_MIN = 9_000_000_001
+export const SEED_PHONE_MAX = 9_000_000_999
+
 const villages: SeedVillage[] = [
   {
     stateCode: '21',
@@ -215,6 +219,97 @@ const villages: SeedVillage[] = [
     villageNameEn: 'Bang',
     latitude: 20.1,
     longitude: 85.7,
+  },
+  {
+    stateCode: '21',
+    stateNameEn: 'Odisha',
+    stateNameOr: 'ଓଡ଼ିଶା',
+    districtCode: '346',
+    districtNameEn: 'Baleshwar',
+    blockCode: '3298',
+    blockNameEn: 'Bahanaga',
+    gpCode: '116044',
+    gpNameEn: 'Anju',
+    villageCode: '394020',
+    villageNameEn: 'Anji',
+  },
+  {
+    stateCode: '21',
+    stateNameEn: 'Odisha',
+    stateNameOr: 'ଓଡ଼ିଶା',
+    districtCode: '347',
+    districtNameEn: 'Baragada',
+    blockCode: '3310',
+    blockNameEn: 'Ambabhona',
+    gpCode: '116333',
+    gpNameEn: 'Ambabhona',
+    villageCode: '380792',
+    villageNameEn: 'Ambabhona',
+  },
+  {
+    stateCode: '21',
+    stateNameEn: 'Odisha',
+    stateNameOr: 'ଓଡ଼ିଶା',
+    districtCode: '356',
+    districtNameEn: 'Jajpur',
+    blockCode: '3394',
+    blockNameEn: 'Badchana',
+    gpCode: '118235',
+    gpNameEn: 'Achyutabasant',
+    villageCode: '401807',
+    villageNameEn: 'Achuti Basant',
+  },
+  {
+    stateCode: '21',
+    stateNameEn: 'Odisha',
+    stateNameOr: 'ଓଡ଼ିଶା',
+    districtCode: '350',
+    districtNameEn: 'Kataka',
+    blockCode: '3332',
+    blockNameEn: 'Athagad',
+    gpCode: '275418',
+    gpNameEn: 'Anantapur',
+    villageCode: '399241',
+    villageNameEn: 'Anantapur',
+  },
+  {
+    stateCode: '21',
+    stateNameEn: 'Odisha',
+    stateNameOr: 'ଓଡ଼ିଶା',
+    districtCode: '360',
+    districtNameEn: 'Kendrapada',
+    blockCode: '3434',
+    blockNameEn: 'Aul',
+    gpCode: '119019',
+    gpNameEn: 'Arehikana',
+    villageCode: '396166',
+    villageNameEn: 'Arehikana',
+  },
+  {
+    stateCode: '21',
+    stateNameEn: 'Odisha',
+    stateNameOr: 'ଓଡ଼ିଶା',
+    districtCode: '371',
+    districtNameEn: 'Sambalpur',
+    blockCode: '3558',
+    blockNameEn: 'Bamra',
+    gpCode: '121277',
+    gpNameEn: 'Babuniktimal',
+    villageCode: '381396',
+    villageNameEn: 'Babuniktimal',
+  },
+  {
+    stateCode: '21',
+    stateNameEn: 'Odisha',
+    stateNameOr: 'ଓଡ଼ିଶା',
+    districtCode: '373',
+    districtNameEn: 'Sundaragada',
+    blockCode: '3573',
+    blockNameEn: 'Balisankara',
+    gpCode: '121521',
+    gpNameEn: 'Balisankara',
+    villageCode: '384045',
+    villageNameEn: 'Balisankara',
   },
 ]
 
@@ -384,14 +479,16 @@ export function generateHouseholds(
   seed = 42
 ): SeedHousehold[] {
   const totalHouseholds = inputVillages.length * householdsPerVillage
-  if (totalHouseholds > 99) {
+  if (totalHouseholds > MAX_SEED_HOUSEHOLDS) {
     throw new Error(
-      `Cannot generate more than 99 households total (requested ${totalHouseholds} from ${inputVillages.length} villages × ${householdsPerVillage} each)`
+      `Cannot generate more than ${MAX_SEED_HOUSEHOLDS} households total (requested ${totalHouseholds} from ${inputVillages.length} villages × ${householdsPerVillage} each)`
     )
   }
 
   const households: SeedHousehold[] = []
-  let phoneCounter = 9000000001
+  const legacyVillageCount = 5
+  const legacyHouseholdsPerVillage = 12
+  let nextExpandedPhone = SEED_PHONE_MIN + legacyVillageCount * legacyHouseholdsPerVillage
 
   for (let v = 0; v < inputVillages.length; v++) {
     const village = inputVillages[v]
@@ -403,8 +500,11 @@ export function generateHouseholds(
       const surname = pick(hhRng, surnames)
       const headSex: 'female' | 'male' = hhRng() > 0.15 ? 'male' : 'female'
       const headName = makeName(hhRng, headSex, surname, usedNames, householdSeed + 500)
-      const phone = String(phoneCounter)
-      phoneCounter++
+      // Keep the original 5 × 12 demo assignments stable when expanding the dataset.
+      const phoneNumber = v < legacyVillageCount && h < legacyHouseholdsPerVillage
+        ? SEED_PHONE_MIN + v * legacyHouseholdsPerVillage + h
+        : nextExpandedPhone++
+      const phone = String(phoneNumber)
 
       const members = generateMembers(hhRng, headName, headSex, surname, usedNames, householdSeed)
 
@@ -468,8 +568,8 @@ export function validateSeedHouseholds(households: SeedHousehold[]): string[] {
 
     // Phone validation
     const phoneNum = Number(hh.phone)
-    if (!/^\d{10}$/.test(hh.phone) || phoneNum < 9000000001 || phoneNum > 9000000099) {
-      errors.push(`${hhLabel}: phone ${hh.phone} is not in reserved demo range 9000000001-9000000099`)
+    if (!/^\d{10}$/.test(hh.phone) || phoneNum < SEED_PHONE_MIN || phoneNum > SEED_PHONE_MAX) {
+      errors.push(`${hhLabel}: phone ${hh.phone} is not in reserved demo range ${SEED_PHONE_MIN}-${SEED_PHONE_MAX}`)
     }
 
     if (!hh.headName || hh.headName.trim().length === 0) {
